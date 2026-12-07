@@ -1,0 +1,61 @@
+# Encrypted, deduplicated backups of sites and the server's own records, as an
+# EveryHTTP service module (backups.md).
+#
+# Its runner program, everyhttp-backup-runner (Cargo.toml, src/), verifies
+# chunks from each site's sandboxed reader, packs and encrypts new blobs in
+# restic repository v2 format through rustic_core 0.14.0 (with the 1-line
+# parent-tree splice patch), and talks only to the S3 relay over a Unix domain
+# socket.  It never holds S3 credentials, never reads site files directly, and
+# never exposes forget or prune.  Linux only.
+manifest: 1
+name: backups
+displayName: Backups
+version: 0.1.0
+summary: "Encrypted, deduplicated backups of sites and the server's own records."
+licence: Apache-2.0
+service:
+  program: everyhttp-backup-runner
+  asks: backups
+  memory:
+    auto: {share: 3.12%, least: 256M, most: 4G}
+settings:
+  every: {kind: time, mayOff: yes, template: 1h, least: 1m, most: 30d, site: higher,
+    means: "how often a site is backed up (off turns backups off for the site)"}
+  keepAll: {kind: time, mayOff: yes, template: 1d, least: 0s, most: 10y, site: lower,
+    means: "keep every snapshot younger than this (never below root's floor)"}
+  keepHourly: {kind: time, mayOff: yes, template: 7d, least: 0s, most: 10y, site: lower,
+    means: "keep one snapshot per hour up to this age"}
+  keepDaily: {kind: time, mayOff: yes, template: 30d, least: 0s, most: 10y, site: lower,
+    means: "keep one snapshot per day up to this age (never below root's floor)"}
+  keepMonthly: {kind: time, mayOff: yes, template: 1y, least: 0s, most: 10y, site: lower,
+    means: "keep one snapshot per month up to this age"}
+  maxSize: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: lower,
+    means: "soft stored-backup cap per site (off leaves it uncapped)"}
+  keepOnServer: {kind: count, template: 6, least: 0, most: 1000, site: no,
+    means: "btrfs snapshots kept on the server per site (0 disables local snapshots)"}
+  keepOnServerEvery: {kind: time, template: 10m, least: 1m, most: 1d, site: no,
+    means: "how often a local btrfs snapshot is taken when keepOnServer is set"}
+  sizesEvery: {kind: time, template: 1m, least: 10s, most: 1h, site: no,
+    means: "how often the sizer checks sites for changes"}
+  fullDumpEvery: {kind: time, template: 1d, least: 1h, most: 30d, site: higher,
+    means: "how often a full database dump is taken between change-log backups"}
+  sitesPerStore: {kind: count, template: 300, least: 1, most: 100000, leftOut: template, site: no,
+    means: "how many sites share one backup store before a new store is opened"}
+  keepDeletedSites: {kind: time, template: 30d, least: 0s, most: 10y, site: no,
+    means: "how long a deleted site's backups stay before pruning (never below root's floor)"}
+  readCheck: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: no,
+    means: "random data sample verified during periodic store checks (off disables)"}
+  readCheckEvery: {kind: time, template: 7d, least: 1h, most: 1y, site: no,
+    means: "how often periodic read checks run"}
+  restoreCheck: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: no,
+    means: "sample size restored and compared during periodic restore checks (off disables)"}
+  restoreCheckEvery: {kind: time, template: 7d, least: 1h, most: 1y, site: no,
+    means: "how often periodic restore checks run"}
+  sitesAtOnce: {kind: count, auto: yes, template: auto, least: 1, most: 256, site: no,
+    means: "how many sites back up at once (auto uses one quarter of cores, at least 1)"}
+  sendRate: {kind: size, mayOff: yes, template: off, least: 1M, most: 100G, site: no,
+    means: "aggregate upload rate cap in bytes per second across all sites (off uncapped)"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/backups-0.1.0/backups-0.1.0-linux-x64.zip, sha256: 91a35bd7c9c745e2e0f76fae33a778bb160f84a053f250d2415bc8b1f86489ac, size: 2613881, whole: on}

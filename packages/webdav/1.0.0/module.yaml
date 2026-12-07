@@ -1,0 +1,41 @@
+# WebDAV as an EveryHTTP module: the file `everyhttp install webdav` reads (webdav-part3b.md 2.2).
+#
+# A developer mounts every site their account may change at one address of the server's own
+# (`modules.webdav.domains`, https only): `/` lists the account's sites, `/SITE/` is that site's folder.  The core
+# signs each request in, checks the account's right to the site and hands it to this module's program,
+# everyhttp-webdav, built from modules/webdav/src by `./build.sh webdav` into build/modules/webdav beside a copy of this
+# file (`everyhttp install build/modules/webdav/module.yaml` installs that build).  Its program runs in two ways:
+#
+# - one site worker per site while anyone uses WebDAV on it (`args`), in the site's sandbox with a developer's rights,
+#   started by the first request and stopped by `idleStop` once no lock holds it;
+# - one top program for the whole server (`topArgs`), in a sandbox holding nothing, which lists an account's sites from
+#   what the core sends it.
+manifest: 1
+name: webdav
+version: 1.0.0
+summary: "WebDAV: mount your sites' files in Finder, Explorer, Dolphin, Cyberduck or rclone, over https."
+licence: MIT
+route: accountSites          # the entry's domains are signed in and handed on by site
+runtime:
+  model: appServer
+  protocol: http
+  role: developer            # started for the route alone, never by a site's entry; its socket is its descriptor 3
+  program: everyhttp-webdav
+  args: ["--site", "--max-lock", "{setting:lockTimeout}"]
+  topArgs: ["--top"]
+  healthPath: /              # never asked: a developer's runtime is started by a request and answers it
+  dataFolders: [temp]        # what every appServer runtime declares; a files worker writes none of it
+  awakeMemory: 4M
+# What everyhttp install writes in the module's entry for the core's own keys: 16 requests at once to each worker, as
+# many as the program has threads (dav/main.d); more wait in the core's queue.  The top program's memory cap is made
+# from it (webdav/Workers.d getTopMemoryBound).
+entry:
+  concurrency: 16
+
+settings:
+  lockTimeout: {kind: time, template: 10m, least: 1s, most: 1d, site: no, words: ['{value}'],
+    means: "The longest a WebDAV client's lock lasts without being refreshed; each live lock keeps its site's worker running"}
+
+# Its program as one zip a system (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/webdav-1.0.0/webdav-1.0.0-linux-x64.zip, sha256: 05cb6cbf78895f1de54399644541abd0c098e574c2d8225f1a3d751cd675a7d9, size: 406568, whole: on}

@@ -1,0 +1,94 @@
+# WebAssembly as an EveryHTTP module: the file `everyhttp install wasm` reads.
+#
+# A site whose entry names a .wasm file (a WASI 0.2 HTTP component, which exports
+# wasi:http/incoming-handler, or a WASI 0.3 one, which exports wasi:http/handler) runs it on Wasmtime as its server: one small host program per site, in the
+# site's sandbox, which listens on the port in PORT and runs the component once per request.  The
+# program is ours (this folder: Cargo.toml and src/), built by scripts/build-wasm-host.sh on Wasmtime
+# 50.0.1, whose version this module takes.  None of it is in the server's own code.
+manifest: 1
+name: wasm
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: WebAssembly
+version: 50.0.1
+summary: "Runs a site's .wasm entry as a WASI HTTP component on Wasmtime."
+homepage: https://wasmtime.dev
+licence: Apache-2.0
+
+# Our own builds of the host program, each pinned by its SHA-256 (scripts/build-wasm-host.sh --hash writes it here)
+# and published in the modules market (scripts/publish-market.py); `everyhttp install wasm --from FILE` installs a
+# build on disk, checked against the same SHA-256.
+download:
+  linux-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/wasm-50.0.1/everyhttp-wasm-linux-x64
+    sha256: 593b8f8d22c57b235fc3cd815875cfc28bfce8d3133f4b19b0ebc9dd48c8988d
+  windows-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/wasm-50.0.1/everyhttp-wasm-windows-x64.exe
+    sha256: e0dd3f5eff31814a52bfcb413aeaacc7f49fb87be9c6460d94d5d922efdd1122
+
+# What everyhttp install writes in the module's entry for the core's own keys: a site's component takes 256 requests
+# at once, the rest waiting in the queue (left out, no cap).
+entry:
+  concurrency: 256
+  # One request's limits, read as PHP's are: the longest it may take, start to end, and its instance's memory.
+  requestTimeout: 1h
+  requestMemory: 256M
+
+# The module's own settings, the keys of its entry in everyhttp.yaml's modules map besides the server's own; everyhttp
+# install wasm writes each at its template value.
+settings:
+  reuse:
+    kind: choice
+    values: [off, on, always]
+    template: on
+    site: safer
+    means: "Reuse a single WebAssembly component instance across requests (docs/wasm.md)"
+    words: {on: [--reuse, on], always: [--reuse, always]}
+  # Files at the top of a site's app folder that are WebAssembly's programs, never sent to visitors whether or not the site
+  # runs them (someone may have put one there expecting it to run).  A site may add names; [] holds none.
+  programFiles:
+    kind: names
+    most: 8
+    template: [serve.wasm]
+    site: more
+    protects: programFiles
+    means: "Top-level app files reserved as WebAssembly server components and never served over HTTP"
+
+# What a site's program runs as its entry when its handler files (.server.wasm) are all it runs (runtime.handlerProgram):
+# not a component but the program's word for none, so a request that names no handler file gets a 404.
+files:
+  no-entry: |
+    everyhttp-wasm: no entry, the site's handler files (.server.wasm) alone
+
+runtime:
+  # What one awake site holds, which the server reserves for a start until the site has a history of its own: a
+  # guess until it is measured (the host program and one component's instance).
+  awakeMemory: 32M
+  model: appServer
+  protocol: http
+  program: everyhttp-wasm
+  # Each request's instance has the site's requestMemory (left out, the component's own) and its requestTimeout,
+  # all of them together three quarters of the site's memory limit, on as many threads as the site's CPUs, at most 16.
+  # The compiled code is kept in the site's temp folder, so a restart maps it instead of compiling the component again.
+  # Then, with reuse on or always: one instance answers request after request (docs/wasm.md, "Reusing instances").
+  args: ["serve", "{entry}", "--cache", "{folder:temp}/wasm-cache", "--max-wait-ms", "{maxWaitMs}", "{setting:reuse}"]
+  # For a site with wasm.concurrency: the most requests its program takes at once; left out, no such cap.
+  concurrencyArgs: ["--cap", "{concurrency}"]
+  env:
+    - "PORT={port}"
+    # The CPUs the site may use (its resources.cpu, else the machine's): the program runs on as many threads, at most 16.
+    - "WASM_CPUS={cpus}"
+    # A request's limits, the site's or the module's entry's: seconds, and bytes (0 for none given: the component's own).
+    - "WASM_REQUEST_TIMEOUT={timeout}"
+    - "WASM_REQUEST_MEMORY={requestMemory}"
+  entryEndings: [.wasm]           # what a site's entry may name for this module, which runs it as a server
+  entryRuns: [server]
+  # A file the URL names (login.server.wasm) that runs in the site's program, beside its entry or with none: a component
+  # as an entry is, run for the requests that name it.  A plain .wasm file stays a file, which browsers fetch.
+  handlerEndings: [.server.wasm]
+  handlerProgram: no-entry        # what the program runs as its entry when the site's entry isn't a component
+  dataFolders: [temp]
+  # Answered by the program itself, without running the component.
+  healthPath: /.everyhttp-health
+  stopSignal: 15
+  stopRequest: on                 # on Windows, which has no signals: a request to healthPath with X-EveryHTTP-Stop
+  abortRequest: on                # a visitor left before the answer began: X-EveryHTTP-Abort, answered once nothing of it runs

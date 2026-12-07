@@ -1,0 +1,1001 @@
+{
+  "market": 1,
+  "made": "2026-12-07T20:20:07Z",
+  "modules": [
+    {
+      "name": "admin",
+      "version": "0.1.2",
+      "summary": "Web Admin interface for managing server settings, sites, accounts, logs, and modules.",
+      "folder": "packages/admin/0.1.2/",
+      "systems": {
+        "linux-arm64": {
+          "size": 3573947
+        },
+        "linux-x64": {
+          "size": 3573947
+        },
+        "macos-arm64": {
+          "size": 3573947
+        },
+        "windows-x64": {
+          "size": 3573947
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "app-catalog",
+      "version": "1.0.0",
+      "summary": "Lists and validates app templates.",
+      "folder": "packages/app-catalog/1.0.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 1165821
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "backups",
+      "version": "0.1.0",
+      "summary": "Encrypted, deduplicated backups of sites and the server's own records.",
+      "folder": "packages/backups/0.1.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 2613881
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "bun",
+      "version": "1.4.4",
+      "summary": "Bun JavaScript and TypeScript runtime for executing site .ts and .js entry points.",
+      "folder": "packages/bun/1.4.4/",
+      "systems": {
+        "linux-x64": {
+          "size": 51794559
+        },
+        "macos-arm64": {
+          "size": 40323673
+        },
+        "windows-x64": {
+          "size": 54731686
+        }
+      },
+      "parts": [],
+      "runtime": true
+    },
+    {
+      "name": "mariadb",
+      "version": "11.8.6+1",
+      "summary": "MariaDB 11.8 LTS databases per site, isolated by PROXY v2 address and confined import/export tools.",
+      "folder": "packages/mariadb/11.8.6+1/",
+      "systems": {
+        "linux-x64": {
+          "size": 24760218
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "oxc",
+      "version": "0.157.0+3",
+      "summary": "TypeScript's compiler: the server compiles a site's TypeScript and bundles its modules with it.",
+      "folder": "packages/oxc/0.157.0+3/",
+      "systems": {
+        "linux-x64": {
+          "size": 6019767
+        },
+        "windows-x64": {
+          "size": 5639828
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "php",
+      "version": "8.5.12",
+      "summary": "PHP runtime powered by PHP-FPM (php-cgi on Windows) for executing site .php scripts.",
+      "folder": "packages/php/8.5.12/",
+      "systems": {
+        "linux-x64": {
+          "size": 5529203
+        },
+        "macos-arm64": {
+          "size": 4783098
+        },
+        "windows-x64": {
+          "size": 6419912
+        }
+      },
+      "parts": [
+        {
+          "name": "lib-openssl",
+          "systems": {
+            "linux-x64": {
+              "size": 2713426
+            },
+            "macos-arm64": {
+              "size": 2713564
+            },
+            "windows-x64": {
+              "size": 2670658
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "lib-sqlite",
+          "systems": {
+            "linux-x64": {
+              "size": 1096604
+            },
+            "macos-arm64": {
+              "size": 976037
+            },
+            "windows-x64": {
+              "size": 1193603
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "apcu",
+          "systems": {
+            "linux-x64": {
+              "size": 31881
+            },
+            "macos-arm64": {
+              "size": 41333
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "bcmath",
+          "systems": {
+            "linux-x64": {
+              "size": 28887
+            },
+            "macos-arm64": {
+              "size": 36850
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "bz2",
+          "systems": {
+            "linux-x64": {
+              "size": 45499
+            },
+            "macos-arm64": {
+              "size": 45974
+            },
+            "windows-x64": {
+              "size": 44201
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "calendar",
+          "systems": {
+            "linux-x64": {
+              "size": 12448
+            },
+            "macos-arm64": {
+              "size": 13383
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "ctype",
+          "systems": {
+            "linux-x64": {
+              "size": 3490
+            },
+            "macos-arm64": {
+              "size": 3706
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "curl",
+          "systems": {
+            "linux-x64": {
+              "size": 623767
+            },
+            "macos-arm64": {
+              "size": 615132
+            },
+            "windows-x64": {
+              "size": 848186
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "dom",
+          "systems": {
+            "linux-x64": {
+              "size": 144168
+            },
+            "macos-arm64": {
+              "size": 148043
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "exif",
+          "systems": {
+            "linux-x64": {
+              "size": 31985
+            },
+            "macos-arm64": {
+              "size": 34791
+            },
+            "windows-x64": {
+              "size": 35288
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "fileinfo",
+          "systems": {
+            "linux-x64": {
+              "size": 508362
+            },
+            "macos-arm64": {
+              "size": 595667
+            },
+            "windows-x64": {
+              "size": 504217
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "filter",
+          "systems": {
+            "linux-x64": {
+              "size": 22387
+            },
+            "macos-arm64": {
+              "size": 29014
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "ftp",
+          "systems": {
+            "linux-x64": {
+              "size": 23308
+            },
+            "macos-arm64": {
+              "size": 22273
+            },
+            "windows-x64": {
+              "size": 28273
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "gd",
+          "systems": {
+            "linux-x64": {
+              "size": 1127768
+            },
+            "macos-arm64": {
+              "size": 1085172
+            },
+            "windows-x64": {
+              "size": 5235030
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "gettext",
+          "systems": {
+            "linux-x64": {
+              "size": 770013
+            },
+            "macos-arm64": {
+              "size": 783189
+            },
+            "windows-x64": {
+              "size": 47526
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "gmp",
+          "systems": {
+            "linux-x64": {
+              "size": 253228
+            },
+            "macos-arm64": {
+              "size": 187810
+            },
+            "windows-x64": {
+              "size": 161471
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "iconv",
+          "systems": {
+            "linux-x64": {
+              "size": 768732
+            },
+            "macos-arm64": {
+              "size": 785237
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "imagick",
+          "systems": {
+            "linux-x64": {
+              "size": 8114081
+            },
+            "macos-arm64": {
+              "size": 8109592
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "intl",
+          "systems": {
+            "linux-x64": {
+              "size": 14551923
+            },
+            "macos-arm64": {
+              "size": 14684869
+            },
+            "windows-x64": {
+              "size": 15133431
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "mbstring",
+          "systems": {
+            "linux-x64": {
+              "size": 987198
+            },
+            "macos-arm64": {
+              "size": 887536
+            },
+            "windows-x64": {
+              "size": 822304
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "mysqlnd",
+          "systems": {
+            "linux-x64": {
+              "size": 119609
+            },
+            "macos-arm64": {
+              "size": 102585
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "openssl",
+          "systems": {
+            "linux-x64": {
+              "size": 84641
+            },
+            "macos-arm64": {
+              "size": 81265
+            },
+            "windows-x64": {
+              "size": 78089
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "pcntl",
+          "systems": {
+            "linux-x64": {
+              "size": 18006
+            },
+            "macos-arm64": {
+              "size": 21339
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "pdo",
+          "systems": {
+            "linux-x64": {
+              "size": 46003
+            },
+            "macos-arm64": {
+              "size": 65240
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "pdo_mysql",
+          "systems": {
+            "linux-x64": {
+              "size": 14375
+            },
+            "macos-arm64": {
+              "size": 20144
+            },
+            "windows-x64": {
+              "size": 17893
+            }
+          },
+          "needs": [
+            "mysqlnd",
+            "pdo"
+          ]
+        },
+        {
+          "name": "pdo_sqlite",
+          "systems": {
+            "linux-x64": {
+              "size": 18028
+            },
+            "macos-arm64": {
+              "size": 29280
+            },
+            "windows-x64": {
+              "size": 20253
+            }
+          },
+          "needs": [
+            "lib-sqlite",
+            "pdo"
+          ]
+        },
+        {
+          "name": "phar",
+          "systems": {
+            "linux-x64": {
+              "size": 109411
+            },
+            "macos-arm64": {
+              "size": 140186
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "posix",
+          "systems": {
+            "linux-x64": {
+              "size": 12477
+            },
+            "macos-arm64": {
+              "size": 16979
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "session",
+          "systems": {
+            "linux-x64": {
+              "size": 38645
+            },
+            "macos-arm64": {
+              "size": 37630
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "simplexml",
+          "systems": {
+            "linux-x64": {
+              "size": 21158
+            },
+            "macos-arm64": {
+              "size": 20777
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "soap",
+          "systems": {
+            "linux-x64": {
+              "size": 133138
+            },
+            "macos-arm64": {
+              "size": 251300
+            },
+            "windows-x64": {
+              "size": 124514
+            }
+          },
+          "needs": [
+            "session"
+          ]
+        },
+        {
+          "name": "sockets",
+          "systems": {
+            "linux-x64": {
+              "size": 40062
+            },
+            "macos-arm64": {
+              "size": 57096
+            },
+            "windows-x64": {
+              "size": 41177
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "sodium",
+          "systems": {
+            "linux-x64": {
+              "size": 232255
+            },
+            "macos-arm64": {
+              "size": 178526
+            },
+            "windows-x64": {
+              "size": 248561
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "sqlite3",
+          "systems": {
+            "linux-x64": {
+              "size": 23875
+            },
+            "macos-arm64": {
+              "size": 26187
+            },
+            "windows-x64": {
+              "size": 27387
+            }
+          },
+          "needs": [
+            "lib-sqlite"
+          ]
+        },
+        {
+          "name": "sysvsem",
+          "systems": {
+            "linux-x64": {
+              "size": 4246
+            },
+            "macos-arm64": {
+              "size": 4759
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "tokenizer",
+          "systems": {
+            "linux-x64": {
+              "size": 10424
+            },
+            "macos-arm64": {
+              "size": 10617
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "xml",
+          "systems": {
+            "linux-x64": {
+              "size": 22795
+            },
+            "macos-arm64": {
+              "size": 22893
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "xmlreader",
+          "systems": {
+            "linux-x64": {
+              "size": 14391
+            },
+            "macos-arm64": {
+              "size": 14657
+            }
+          },
+          "needs": [
+            "dom"
+          ]
+        },
+        {
+          "name": "xmlwriter",
+          "systems": {
+            "linux-x64": {
+              "size": 12559
+            },
+            "macos-arm64": {
+              "size": 11704
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "xsl",
+          "systems": {
+            "linux-x64": {
+              "size": 138231
+            },
+            "macos-arm64": {
+              "size": 127406
+            },
+            "windows-x64": {
+              "size": 137842
+            }
+          },
+          "needs": [
+            "dom"
+          ]
+        },
+        {
+          "name": "zip",
+          "systems": {
+            "linux-x64": {
+              "size": 159044
+            },
+            "macos-arm64": {
+              "size": 156146
+            },
+            "windows-x64": {
+              "size": 399136
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "zlib",
+          "systems": {
+            "linux-x64": {
+              "size": 68191
+            },
+            "macos-arm64": {
+              "size": 54425
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "mysqli",
+          "systems": {
+            "linux-x64": {
+              "size": 43236
+            },
+            "macos-arm64": {
+              "size": 40786
+            },
+            "windows-x64": {
+              "size": 47500
+            }
+          },
+          "needs": [
+            "mysqlnd"
+          ]
+        },
+        {
+          "name": "dev",
+          "systems": {
+            "linux-x64": {
+              "size": 2260605
+            },
+            "macos-arm64": {
+              "size": 2260651
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "lib-pq",
+          "systems": {
+            "linux-x64": {
+              "size": 158226
+            },
+            "macos-arm64": {
+              "size": 141389
+            },
+            "windows-x64": {
+              "size": 148226
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "lib-odbc",
+          "systems": {
+            "linux-x64": {
+              "size": 920449
+            },
+            "macos-arm64": {
+              "size": 893228
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "com_dotnet",
+          "systems": {
+            "windows-x64": {
+              "size": 44243
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "dba",
+          "systems": {
+            "windows-x64": {
+              "size": 86094
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "enchant",
+          "systems": {
+            "windows-x64": {
+              "size": 1325409
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "ffi",
+          "systems": {
+            "linux-x64": {
+              "size": 89407
+            },
+            "macos-arm64": {
+              "size": 92869
+            },
+            "windows-x64": {
+              "size": 77474
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "ldap",
+          "systems": {
+            "windows-x64": {
+              "size": 240036
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "odbc",
+          "systems": {
+            "linux-x64": {
+              "size": 28126
+            },
+            "macos-arm64": {
+              "size": 33992
+            },
+            "windows-x64": {
+              "size": 32371
+            }
+          },
+          "needs": [
+            "lib-odbc"
+          ]
+        },
+        {
+          "name": "pdo_odbc",
+          "systems": {
+            "linux-x64": {
+              "size": 13652
+            },
+            "macos-arm64": {
+              "size": 18798
+            },
+            "windows-x64": {
+              "size": 18058
+            }
+          },
+          "needs": [
+            "lib-odbc",
+            "pdo"
+          ]
+        },
+        {
+          "name": "pdo_pgsql",
+          "systems": {
+            "linux-x64": {
+              "size": 24050
+            },
+            "macos-arm64": {
+              "size": 32674
+            },
+            "windows-x64": {
+              "size": 26644
+            }
+          },
+          "needs": [
+            "lib-openssl",
+            "lib-pq",
+            "pdo"
+          ]
+        },
+        {
+          "name": "pgsql",
+          "systems": {
+            "linux-x64": {
+              "size": 60234
+            },
+            "macos-arm64": {
+              "size": 106400
+            },
+            "windows-x64": {
+              "size": 56181
+            }
+          },
+          "needs": [
+            "lib-openssl",
+            "lib-pq"
+          ]
+        },
+        {
+          "name": "shmop",
+          "systems": {
+            "linux-x64": {
+              "size": 4858
+            },
+            "macos-arm64": {
+              "size": 4967
+            },
+            "windows-x64": {
+              "size": 8867
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "snmp",
+          "systems": {
+            "windows-x64": {
+              "size": 275617
+            }
+          },
+          "needs": [
+            "lib-openssl"
+          ]
+        },
+        {
+          "name": "sysvshm",
+          "systems": {
+            "linux-x64": {
+              "size": 5545
+            },
+            "macos-arm64": {
+              "size": 6220
+            },
+            "windows-x64": {
+              "size": 9405
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "tidy",
+          "systems": {
+            "windows-x64": {
+              "size": 230474
+            }
+          },
+          "needs": []
+        },
+        {
+          "name": "xdebug",
+          "systems": {
+            "linux-x64": {
+              "size": 208408
+            },
+            "macos-arm64": {
+              "size": 178792
+            }
+          },
+          "needs": []
+        }
+      ],
+      "partsCalled": "extensions",
+      "runtime": true
+    },
+    {
+      "name": "ssh",
+      "version": "0.1.1",
+      "summary": "SFTP and a shell in each site's sandbox for its owner and developers, signed in with their accounts.",
+      "folder": "packages/ssh/0.1.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 2423274
+        }
+      },
+      "parts": [],
+      "listen": [
+        ":2222"
+      ]
+    },
+    {
+      "name": "wasm",
+      "version": "50.0.1",
+      "summary": "Runs a site's .wasm entry as a WASI HTTP component on Wasmtime.",
+      "folder": "packages/wasm/50.0.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 35430264
+        },
+        "windows-x64": {
+          "size": 22307328
+        }
+      },
+      "parts": [],
+      "runtime": true
+    },
+    {
+      "name": "webdav",
+      "version": "1.0.0",
+      "summary": "WebDAV: mount your sites' files in Finder, Explorer, Dolphin, Cyberduck or rclone, over https.",
+      "folder": "packages/webdav/1.0.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 406568
+        }
+      },
+      "parts": [],
+      "route": "accountSites",
+      "runtime": true
+    }
+  ]
+}

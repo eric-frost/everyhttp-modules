@@ -1,0 +1,87 @@
+# MariaDB 11.8 LTS database service module for EveryHTTP (mariadb-part4.md).
+#
+# Runs MariaDB's official build unchanged (`bin/mariadbd` with `libjemalloc.so.2`)
+# beside the EveryHTTP controller (`bin/everyhttp-mariadb`) in one memory cgroup,
+# and ships the confined import filter (`bin/everyhttp-mariadb-load`) and client
+# tools (`bin/mariadb`, `bin/mariadb-dump`).  Linux only.
+manifest: 1
+name: mariadb
+displayName: MariaDB
+version: 11.8.6+1
+summary: "MariaDB 11.8 LTS databases per site, isolated by PROXY v2 address and confined import/export tools."
+licence: GPL-2.0-only
+service:
+  kind: database
+  asks: serviceItems
+  programs:
+    daemon: {program: bin/everyhttp-mariadb, args: ["--daemon", "{runFolder}", "{stateFolder}"]}
+    controller: {program: bin/everyhttp-mariadb, args: ["--ipc", "{runFolder}", "{stateFolder}"]}
+  folders: [data, tmp, empty, binlog]
+  itemNames: {most: 64, letters: "a-z0-9_", reserved: [mysql, information_schema, performance_schema, sys, test]}
+  loginNames: {most: 80, letters: "a-z0-9_"}
+  localService:
+    tcpPort: 3306
+    unixPath: /run/mysqld/mysqld.sock
+    socket: mysqld.sock
+    header: proxy-v2
+  issues:
+    DB_HOST: localhost
+    DB_PORT: "3306"
+    DB_SOCKET: /run/mysqld/mysqld.sock
+    DB_USERNAME: "{login}"
+    DB_PASSWORD: "{password}"
+    DB_DATABASE: "{onlyOwnItem}"
+    DATABASE_URL: "mysql://{login}:{password}@127.0.0.1:3306/{onlyOwnItem}"
+  tools:
+    export: [bin/mariadb-dump, "--defaults-file=/dev/fd/3", "--socket=/run/mysqld/mysqld.sock", "--single-transaction", "--quick", "--skip-add-locks", "--no-create-db", "{fullOrRead:--routines --triggers}", "{item}"]
+    import: [bin/everyhttp-mariadb-load, "--defaults-file=/dev/fd/3", "{emptyFirst:--empty-first}", "{replay:--replay}", "{item}"]
+    forward: tcpPort
+  backup:
+    dump: sql
+    changeLog: sqlRows
+    skipFolders: [data, tmp, binlog]
+  memory:
+    auto: {share: 12.5%, least: 256M, most: 16G}
+    parts:
+      base: 160M
+      dataCache: {auto: {share: 45%}}
+      tableCache: {auto: {share: 25%, each: 26K}}
+      allSites.connections: {auto: {share: 30%, each: 2M, least: 10, most: 10000}}
+      connectionMemory: {auto: {of: allSites.connections, part: 25%, least: 16M, most: 256M}}
+settings:
+  connections: {kind: count, template: 10, least: 1, most: 10000, leftOut: most, site: lower,
+    means: "open database connections one site may hold at once"}
+  queryTime: {kind: time, template: 30s, least: 1s, most: 1d, site: lower,
+    means: "longest time one SQL statement may run"}
+  transactionTime: {kind: time, template: 5m, least: 10s, most: 1d, site: lower,
+    means: "longest time one transaction may stay open"}
+  tempSpace: {kind: size, template: 1G, least: 16M, most: 256G, leftOut: most, site: lower,
+    means: "temporary disk space one site's sessions may hold together"}
+  connectionMemory: {kind: size, auto: yes, template: auto, least: 16M, most: 256M, site: lower,
+    means: "memory one database connection may hold"}
+  env: {kind: onOff, template: on, gives: issuedVariables, site: safer,
+    means: "whether a site's programs receive DB_* and DATABASE_URL variables"}
+  allSites.connections: {kind: count, auto: yes, template: auto, least: 10, most: 100000, site: no,
+    means: "open database connections across all sites"}
+  allSites.tempSpace: {kind: size, template: 20G, least: 1G, most: 1T, leftOut: most, site: no,
+    means: "temporary disk space across all sites"}
+  dataCache: {kind: size, auto: yes, template: auto, least: 16M, most: 128G, site: no,
+    means: "InnoDB buffer pool size"}
+  tableCache: {kind: count, auto: yes, template: auto, least: 400, most: 1000000, site: no,
+    means: "open table and table definition cache entries"}
+  undoSize: {kind: size, template: 1G, least: 64M, most: 64G, leftOut: most, site: no,
+    means: "maximum size before InnoDB truncates undo logs"}
+  changeLogSize: {kind: size, template: 10G, least: 64M, most: 1T, leftOut: most, site: no,
+    means: "maximum binary change log size when backups are enabled"}
+  idleTransaction: {kind: time, template: 1m, least: 5s, most: 1d, site: no,
+    means: "longest time an idle open transaction may stay open"}
+  startWait: {kind: time, template: 30s, least: 0s, most: 5m, site: no,
+    means: "longest time to wait for MariaDB to start and answer ready"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "longest time to wait for one controller request"}
+  paceWait: {kind: time, template: 10s, least: 1s, most: 1d, site: no,
+    means: "longest time a statement waits for CPU pacing"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/mariadb-11.8.6-1/mariadb-11.8.6-1-linux-x64.zip, sha256: a306206411784f9f1fb78cd351cdc8401f6ee5c114846675693adf45cb89766e, size: 24760218, whole: on}

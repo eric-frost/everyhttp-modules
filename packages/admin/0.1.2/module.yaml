@@ -1,0 +1,27 @@
+# The web admin as an EveryHTTP module: the file `everyhttp install admin` reads.
+#
+# This module is only data: the admin's pages and scripts.  Everything that guards the server stays in the server's
+# own code (docs/admin.md): the admin's listener on this computer's loopback addresses, signing in, sessions, and
+# the operations the pages call.  So the module runs nothing, and a server without it has no admin at all.
+#
+# Its pages are TypeScript in src/, compiled one file at a time to JavaScript by `./build.sh admin`, which writes
+# the built module to build/modules/admin/ with the pages in its pages/ folder.  `everyhttp install admin` fetches
+# them from the modules market as one zip, which scripts/publish-market.py makes and names in the market's copy of
+# this description, so a new version of the admin reaches a server with no new release of the server.  `everyhttp
+# install build/modules/admin/module.yaml` installs the build beside that file instead.  Pages changed after a
+# version was published go out under a new version: raise it here before publishing them.
+manifest: 1
+name: admin
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: Web Admin
+version: 0.1.2
+summary: "Web Admin interface for managing server settings, sites, accounts, logs, and modules."
+licence: MIT
+adminPages: pages
+
+# Its pages as one zip, for every system (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/admin-0.1.2/admin-0.1.2.zip, sha256: aa73c99cf5eefc26d4c244e6401b45edbfdf3db412d0753e0085aa923c70bdee, size: 3573947}
+  linux-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/admin-0.1.2/admin-0.1.2.zip, sha256: aa73c99cf5eefc26d4c244e6401b45edbfdf3db412d0753e0085aa923c70bdee, size: 3573947}
+  macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/admin-0.1.2/admin-0.1.2.zip, sha256: aa73c99cf5eefc26d4c244e6401b45edbfdf3db412d0753e0085aa923c70bdee, size: 3573947}
+  windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/admin-0.1.2/admin-0.1.2.zip, sha256: aa73c99cf5eefc26d4c244e6401b45edbfdf3db412d0753e0085aa923c70bdee, size: 3573947}

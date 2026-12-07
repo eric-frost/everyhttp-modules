@@ -1,0 +1,23 @@
+# The TypeScript compiler as an EveryHTTP module: the file `everyhttp install oxc` reads, through the modules market.
+#
+# EveryHTTP's own compiler built from Oxc and the Rolldown bundler (src/), which the server's build queue starts to
+# compile a site's TypeScript (src/everyhttp/typescript/BuildQueue.d; typescript.compiler: oxc).  It runs no site
+# runtime of its own: its helper program (`everyhttp-oxc`, or `everyhttp-oxc.exe` on Windows) is unpacked whole
+# (`whole: on` in each published market download) into `<modules>/oxc-0.157.0+3/`, and active only while `modules.oxc`
+# is listed with `enabled: on` at the version this server requires.
+#
+# Its programs are built from this checkout for each system by scripts/build-oxc.sh, into the store's
+# oxc-0.157.0+3 (Linux x64), oxc-0.157.0+3-linux-arm64, oxc-0.157.0+3-windows and oxc-0.157.0+3-macos.
+# scripts/publish-market.py zips each platform's allowed binary (checking its executable header against the target
+# platform) into the market and writes its `download:` block with `whole: on` into the market's copy of this file, so
+# this source manifest names none.
+manifest: 1
+name: oxc
+version: 0.157.0+3
+summary: "TypeScript's compiler: the server compiles a site's TypeScript and bundles its modules with it."
+licence: MIT
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/oxc-0.157.0-3/oxc-0.157.0-3-linux-x64.zip, sha256: 5f9582cdc81603d6bbc731c30cefcc63c50d2e654bc2c21797670b7c7fd0c77c, size: 6019767, whole: on}
+  windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/oxc-0.157.0-3/oxc-0.157.0-3-windows-x64.zip, sha256: 70644bd8bc8ea1bc7085e28e4d3751a1fd6713ef45281e6ad65f680e19635768, size: 5639828, whole: on}

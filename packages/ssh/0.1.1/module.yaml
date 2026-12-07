@@ -1,0 +1,42 @@
+# SFTP and a sandboxed shell for each site's developers, as an EveryHTTP module: the file `everyhttp install ssh`
+# reads, through the modules market (docs/ssh.md; ssh-part3.md).
+#
+# Its program, everyhttp-ssh (Cargo.toml, src/), speaks SSH's transport and channels, and nothing else: it runs once
+# for the whole server (`service:`) in a sandbox with no network and no files.  The server binds modules.ssh.listen,
+# accepts each connection itself (bans and address bounds first) and hands it over; it checks every sign-in, and
+# starts each site's file worker and shells in that site's own sandbox (src/everyhttp/developers/).  Linux only.
+#
+# Its program is built by scripts/build-ssh.sh into the store's ssh-0.1.0 (Linux x64) and ssh-0.1.0-linux-arm64.
+# scripts/publish-market.py zips each platform's binary into the market and writes its `download:` block into the
+# market's copy of this file, so this source manifest names none.
+manifest: 1
+name: ssh
+version: 0.1.1
+summary: "SFTP and a shell in each site's sandbox for its owner and developers, signed in with their accounts."
+licence: Apache-2.0
+service:
+  program: everyhttp-ssh
+  accepts: tcp
+  asks: developers
+  # Where SFTP and SSH listen unless the entry says otherwise: everyhttp install writes it in the entry's listen, and the
+  # web admin names it before installing.
+  listen: [":2222"]
+# Its own settings, the keys of its entry beside listen.  The four counts are limits SSH alone has, which the core
+# enforces (developers/Broker.d): each left out is 1024, its most, as a cap of the core's limits: is, and everyhttp
+# check, the log and status name it among the caps left out.  The two SSH and WebDAV share stay the core's:
+# limits.developers.connectionsPerAccount and openSitesPerConnection.
+settings:
+  signInTimeout: {kind: time, template: 1m, least: 5s, most: 1h, site: no, means: "a connection not signed in by then closes"}
+  idleTimeout: {kind: time, template: 30m, least: 1m, most: 7d, site: no, means: "a connection with no traffic for this long closes"}
+  shellsPerConnection: {kind: count, template: 8, least: 1, most: 1024, leftOut: most, site: no,
+    means: "shells and commands one connection runs at once: past it another is refused"}
+  forwardsPerConnection: {kind: count, template: 4, least: 1, most: 1024, leftOut: most, site: no,
+    means: "local forwards (ssh -L) one connection holds open at once, each to its site's own service: past it another is refused"}
+  signInTries: {kind: count, template: 6, least: 1, most: 1024, leftOut: most, attack: yes, site: no,
+    means: "failed sign-ins (by key or password) one connection may make before it is closed"}
+  keyQueries: {kind: count, template: 32, least: 1, most: 1024, leftOut: most, attack: yes, site: no,
+    means: "keys one connection may ask about before signing in: past it each is refused"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/ssh-0.1.1/ssh-0.1.1-linux-x64.zip, sha256: 3a6801b729e8350519568d9ae028dbec6121487ad5e870094b8f7437f9163289, size: 2423274, whole: on}

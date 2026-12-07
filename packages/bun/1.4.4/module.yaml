@@ -1,0 +1,572 @@
+# Bun as an EveryHTTP module: the file `everyhttp install bun` reads.
+#
+# A site whose entry names a .ts or .js file runs it on Bun, as its server or as a handler, as the entry says: one
+# long-running Bun per site, in the site's sandbox, which listens on the port in PORT.  This file holds everything
+# EveryHTTP knows about Bun.  None of it is in the server's own code.
+manifest: 1
+name: bun
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: Bun
+version: 1.4.4
+summary: "Bun JavaScript and TypeScript runtime for executing site .ts and .js entry points."
+homepage: https://bun.com
+licence: MIT
+
+# Bun's own releases, each pinned by the SHA-256 Bun publishes for it (SHASUMS256.txt), with its size in bytes where a copy
+# was at hand to measure (install shows it, and fetches no more).  x64 is the baseline build, which runs on every x64
+# processor.  Each program is one file inside its zip.
+download:
+  linux-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.4.4/bun-linux-x64-baseline.zip
+    sha256: e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76
+    size: 51794559
+    path: bun-linux-x64-baseline/bun
+  linux-arm64:
+    url: bun-linux-aarch64.zip
+    sha256: baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e
+    path: bun-linux-aarch64/bun
+  macos-arm64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.4.4/bun-darwin-aarch64.zip
+    sha256: c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
+    size: 40323673
+    path: bun-darwin-aarch64/bun
+  windows-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.4.4/bun-windows-x64-baseline.zip
+    sha256: 0f20ce6674d4f2dbcc8c5d59fdf99f7ba45f8c3b367e0f5781cbfa30a1c78d99
+    size: 54731686
+    path: bun-windows-x64-baseline/bun.exe
+
+files:
+  # Run before the site's serve.ts.  Whatever a site asks of Bun.serve, its server listens on loopback at the port in PORT
+  # (which the sandbox makes the server's socket on Linux and Windows), or on macOS at the socket EVERYHTTP_APP_SOCKET
+  # names, so a plain `Bun.serve({fetch})`, `export default {fetch}` and node:http all work unchanged; a server that names
+  # another port is left alone, and the sandbox refuses it with a line in the site's log.  Where the sandbox gives the
+  # site only a proxy socket, fetch goes through it.
+  everyhttp-preload.ts: |
+    import { closeSync, fstatSync, openSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+    import http from 'node:http';
+    // The entry's file as the server judged it at this start (EVERYHTTP_ENTRY_ID: device, inode and birth time): Bun
+    // runs it only while it is still that file.  Under --watch Bun starts again in place when its code changes, and runs
+    // whatever its entry's path leads to then; a rename or a link put over the entry since makes another file, so the
+    // program ends with status 75 and the server starts it again, judging the file there now.  An edit in place keeps
+    // the file, and Bun's own restart.  The variable goes before the site's code runs, so nothing it starts inherits it.
+    const judged = process.env.EVERYHTTP_ENTRY_ID;
+    delete process.env.EVERYHTTP_ENTRY_ID;
+    if (judged !== undefined && Bun.main) {
+        const [dev, ino, born] = judged.split(':');
+        const loaders: Record<string, string> = { ts: 'ts', mts: 'ts', cts: 'ts', tsx: 'tsx', js: 'js', mjs: 'js', cjs: 'js',
+            jsx: 'jsx' };
+        // Bun names the entry by where it really is, links followed, and loads it by that name.
+        const exact = new RegExp('^' + Bun.main.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+        Bun.plugin({ name: 'everyhttp-entry', setup(build: any) {
+            build.onLoad({ filter: exact }, (args: any) => {
+                let fd = -1;
+                try {
+                    fd = openSync(args.path, 'r');
+                    const st = fstatSync(fd, { bigint: true });
+                    const b = BigInt(born), seen = (st as any).birthtimeNs as bigint;
+                    if (String(st.dev) === dev && String(st.ino) === ino && (b === 0n || !seen || seen === b))
+                        return { contents: readFileSync(fd, 'utf8'), loader: loaders[args.path.split('.').pop() ?? ''] ?? 'js' };
+                } catch {
+                } finally {
+                    if (fd >= 0)
+                        closeSync(fd);
+                }
+                console.error('everyhttp: ' + args.path + " is another file than the one the server judged at this start;"
+                    + ' it starts the program again');
+                process.exit(75);
+            });
+        } });
+    }
+    const port = Number(process.env.PORT);
+    // Where the server has the program make its own socket (macOS): its server listens there, on no TCP port.  The
+    // last run's socket file goes first (a restart under --watch finds it there).
+    const appSocket = process.env.EVERYHTTP_APP_SOCKET;
+    const real = Bun.serve;
+    let serving = false;
+    const servers: any[] = [];
+    const sockets = new Set<any>();
+    // The server's own word that a request's visitor left before its answer began (X-EveryHTTP-Abort on a request to
+    // the health path, naming the X-EveryHTTP-Request of that request; the server sets both and strips them from
+    // visitors'): its req.signal aborts, as when Bun's own connection closes, which the server closes too.  The abort
+    // is answered only once that request's handler has settled, since the server counts the request in the site's
+    // limits (its concurrency place, its share of connections) until then, and Bun closes a request's own connection
+    // while its handler runs on.  An id not known here is answered at once and remembered for a minute: its request
+    // hadn't come yet (both connections' bytes were already in Bun's sockets, so it comes within a turn of the event
+    // loop), and when it does it runs nothing; or its handler had already settled, and nothing is to wait for.  Its
+    // signal is made only if the program asks for it.
+    const leaving = new Map<string, { abort: () => void, settled: Promise<void> }>();
+    const unknown = new Map<string, number>(); // ids aborted before their request came, and when, oldest first
+    const forgetAfterMs = 60_000;
+    const ownSignal = Object.getOwnPropertyDescriptor(Request.prototype, 'signal')?.get;
+    const abortable = (req: Request) => {
+        let aborted = false, made: AbortController | undefined, signal: AbortSignal | undefined;
+        Object.defineProperty(req, 'signal', { configurable: true, get() {
+            if (!signal) {
+                made = new AbortController();
+                if (aborted)
+                    made.abort();
+                const own = ownSignal?.call(req);
+                signal = own ? AbortSignal.any([own, made.signal]) : made.signal;
+            }
+            return signal;
+        } });
+        return () => { aborted = true; made?.abort(); };
+    };
+    const whileAbortable = (id: string, abort: () => void, run: () => any) => {
+        const r = run(); // one that throws or answers at once has settled: nothing to wait for
+        if (r instanceof Promise) {
+            const settled = r.then(() => {}, () => {}).finally(() => leaving.delete(id));
+            leaving.set(id, { abort, settled });
+        }
+        return r;
+    };
+    const abortRequest = (id: string, req: any, server: any) => {
+        server?.timeout?.(req, 0); // it may wait as long as the handler runs
+        const running = leaving.get(id);
+        if (running) {
+            running.abort();
+            return running.settled.then(() => new Response('settled\n'));
+        }
+        const now = Date.now();
+        for (const [old, at] of unknown) {
+            if (now - at < forgetAfterMs && unknown.size < 65536)
+                break;
+            unknown.delete(old);
+        }
+        unknown.set(id, now);
+        return new Response('not running\n');
+    };
+    // The same for programs written with node:http (Express, Koa), whose servers don't go through Bun.serve above:
+    // their requests come to the program as 'request' events, so the server's own requests are taken there, before
+    // any listener of the program's sees them.  Such a handler is done when it ends or destroys its answer; the
+    // request's own connection, which the server closes as its visitor leaves, says nothing (its 'close' comes at once).
+    const emit = http.Server.prototype.emit;
+    http.Server.prototype.emit = function (this: any, event: string, ...args: any[]) {
+        if (event !== 'request')
+            return emit.call(this, event, ...args);
+        const [req, res] = args;
+        const left = req.headers['x-everyhttp-abort'];
+        if (typeof left === 'string') { // a visitor left; visitors' never reach here
+            req.socket?.setTimeout?.(0);
+            const running = leaving.get(left);
+            if (running) {
+                running.abort();
+                running.settled.then(() => res.end('settled\n'));
+            } else {
+                abortRequest(left, req, null);
+                res.end('not running\n');
+            }
+            return true;
+        }
+        const id = req.headers['x-everyhttp-request'];
+        if (typeof id === 'string') {
+            if (unknown.delete(id)) { // its visitor left before it came: it runs nothing
+                res.statusCode = 503;
+                res.end('its visitor left\n');
+                return true;
+            }
+            let done = () => {};
+            const settled = new Promise<void>(r => done = r).finally(() => leaving.delete(id));
+            leaving.set(id, { abort: () => {}, settled }); // told by its connection's close, as node:http tells it
+            const end = res.end, destroy = res.destroy;
+            res.end = function (this: any, ...a: any[]) { done(); return end.apply(this, a); };
+            res.destroy = function (this: any, ...a: any[]) { done(); return destroy.apply(this, a); };
+        }
+        return emit.call(this, event, ...args);
+    };
+    const unixSitePlatform = Boolean(appSocket) || (process.platform === 'linux' && port > 0);
+    // On macOS EveryHTTP rewrites the site's server to `o.unix = appSocket`; on Linux the sandbox broker swaps its
+    // `o.port = port` bind for the server's Unix socket.  Bun's `server.requestIP(req)` returns `null` on Unix
+    // sockets, whereas Windows' loopback TCP returns `{ address: '127.0.0.1', family: 'IPv4', port }` until the
+    // request finishes (including across `error()` and streaming response bodies, and cleared as soon as
+    // `server.upgrade(req)` succeeds).  Record streaming Responses at construction so plain string/buffer Responses
+    // never materialize `.body`.
+    const RealResponse = globalThis.Response;
+    const streamingResponses = unixSitePlatform ? new WeakSet<Response>() : null;
+    if (streamingResponses) {
+        const isStreamingBody = (body: any) => {
+            if (body === null || body === undefined)
+                return false;
+            if (body instanceof ReadableStream || typeof body === 'function')
+                return true;
+            if (typeof body !== 'object')
+                return false;
+            if (body instanceof Blob || body instanceof ArrayBuffer || ArrayBuffer.isView(body)
+                || body instanceof URLSearchParams || body instanceof FormData)
+                return false;
+            return typeof body[Symbol.asyncIterator] === 'function' || typeof body[Symbol.iterator] === 'function';
+        };
+        const ProxyResponse = new Proxy(RealResponse, {
+            construct(target, args, newTarget) {
+                const res = Reflect.construct(target, args, newTarget === ProxyResponse ? target : newTarget);
+                if (args.length > 0 && isStreamingBody(args[0]))
+                    streamingResponses.add(res);
+                return res;
+            },
+        });
+        (globalThis as any).Response = ProxyResponse;
+    }
+    const wrapStreamingResponse = (res: any, onDone: () => void): Response | null => {
+        if (!streamingResponses || !(res instanceof RealResponse) || !streamingResponses.has(res) || res.bodyUsed || !res.body)
+            return null;
+        let reader: ReadableStreamDefaultReader<any>;
+        try {
+            reader = res.body.getReader();
+        } catch {
+            return null;
+        }
+        let finished = false;
+        const finish = () => {
+            if (!finished) {
+                finished = true;
+                onDone();
+            }
+        };
+        const wrapped = new ReadableStream({
+            async pull(controller) {
+                try {
+                    const { done, value } = await reader.read();
+                    if (done) {
+                        finish();
+                        controller.close();
+                    } else {
+                        controller.enqueue(value);
+                    }
+                } catch (e) {
+                    finish();
+                    controller.error(e);
+                }
+            },
+            cancel(reason) {
+                finish();
+                return reader.cancel(reason);
+            },
+        });
+        return new RealResponse(wrapped, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) });
+    };
+    (Bun as any).serve = (options: any) => {
+        const o = { ...options };
+        const isSiteServer = o.unix === undefined && (o.port === undefined || Number(o.port) === port);
+        const active = isSiteServer && unixSitePlatform ? new WeakSet<Request>() : null;
+        const upgraded = active ? new WeakSet<Request>() : null;
+        const programError = typeof o.error === 'function' ? o.error : null;
+        const pendingErrors: Array<{ err: any, req: Request, shouldTrack: boolean, timer: any }> = [];
+        const settleResult = (req: Request, r: any) => {
+            if (!active || !active.has(req))
+                return r;
+            const w = wrapStreamingResponse(r, () => active.delete(req));
+            if (w !== null)
+                return w;
+            active.delete(req);
+            return r;
+        };
+        const deferToError = (req: Request, err: any) => {
+            if (!active)
+                return;
+            if (!programError) {
+                active.delete(req);
+                return;
+            }
+            const shouldTrack = !upgraded!.has(req) && active.has(req);
+            const entry = { err, req, shouldTrack, timer: undefined as any };
+            entry.timer = setImmediate(() => {
+                const idx = pendingErrors.indexOf(entry);
+                if (idx !== -1) {
+                    pendingErrors.splice(idx, 1);
+                    active.delete(req);
+                }
+            });
+            entry.timer?.unref?.();
+            pendingErrors.push(entry);
+        };
+        const runTracked = (req: Request, run: () => any, onErr: (e: any) => void) => {
+            if (req !== null && typeof req === 'object' && !upgraded!.has(req))
+                active!.add(req);
+            let r: any;
+            try {
+                r = run();
+            } catch (e) {
+                onErr(e);
+                throw e;
+            }
+            if (r instanceof Promise)
+                return r.then((v) => settleResult(req, v), (e) => { onErr(e); throw e; });
+            if (r !== null && (typeof r === 'object' || typeof r === 'function') && typeof r.then === 'function')
+                return Promise.resolve(r).then((v) => settleResult(req, v), (e) => { onErr(e); throw e; });
+            return settleResult(req, r);
+        };
+        const track = active
+            ? (req: Request, run: () => any) => runTracked(req, run, (e) => deferToError(req, e))
+            : (_req: Request, run: () => any) => run();
+        if (active && programError) {
+            o.error = function (this: any, err: any) {
+                const idx = pendingErrors.findIndex((p) => Object.is(p.err, err));
+                if (idx === -1)
+                    return programError.call(this, err);
+                const [{ req, shouldTrack, timer }] = pendingErrors.splice(idx, 1);
+                clearImmediate(timer);
+                if (!shouldTrack || upgraded!.has(req))
+                    return programError.call(this, err);
+                return runTracked(req, () => programError.call(this, err), () => active.delete(req));
+            };
+        }
+        // Its connections are all the server's, which keeps its own time limits on visitors and on requests
+        // (`requestTimeout`): Bun's own (10 s by default) closes a TCP connection under a handler that runs longer
+        // without writing, so its visitor would get no answer.
+        o.idleTimeout = 0;
+        // A request for a handler file (below) runs that file; any other is the program's.
+        const programFetch = o.fetch;
+        o.fetch = function (req: Request, server: any) {
+            if (req.headers.get('x-everyhttp-stop') !== null) { // Windows' stop (below); visitors' never reach here
+                finishAndEnd();
+                return new Response('stopping\n');
+            }
+            const left = req.headers.get('x-everyhttp-abort');
+            if (left !== null) // a visitor left (above); visitors' never reach here
+                return abortRequest(left, req, server);
+            // The file's path, as the server wrote it: UTF-8, which a header's value gives back a byte to a character.
+            const named = req.headers.get('x-everyhttp-handler');
+            const run = () => track(req, () => named !== null
+                ? runHandler(Buffer.from(named, 'latin1').toString('utf8'), req, server)
+                : programFetch?.call(this, req, server));
+            const id = req.headers.get('x-everyhttp-request');
+            if (id === null)
+                return run();
+            if (unknown.delete(id)) // its visitor left before it came (above): it runs nothing
+                return new Response('its visitor left\n', { status: 503 });
+            return whileAbortable(id, abortable(req), run);
+        };
+        if (active && o.routes && typeof o.routes === 'object') {
+            const wrapRoute = (fn: any) => function (this: any, req: Request, server: any) {
+                return track(req, () => fn.call(this, req, server));
+            };
+            const routes: Record<string, any> = {};
+            for (const [k, v] of Object.entries(o.routes)) {
+                if (typeof v === 'function') {
+                    routes[k] = wrapRoute(v);
+                } else if (v !== null && typeof v === 'object'
+                    && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
+                    && Object.values(v).some((h) => typeof h === 'function')) {
+                    const methods: Record<string, any> = {};
+                    for (const [m, h] of Object.entries(v))
+                        methods[m] = typeof h === 'function' ? wrapRoute(h) : h;
+                    routes[k] = methods;
+                } else {
+                    routes[k] = v;
+                }
+            }
+            o.routes = routes;
+        }
+        // Its WebSockets, kept track of so a stop can close each with 1001 (below), each one's events going to the
+        // handler file that accepted it (`data.everyhttpHandler`) or else to the program's own.
+        const own = o.websocket ?? {};
+        const pick = (ws: any, name: string) => {
+            const file = ws.data?.everyhttpHandler;
+            return file ? handlers.get(file)?.websocket?.[name] : own[name];
+        };
+        o.websocket = {
+            ...own,
+            open(ws: any) { sockets.add(ws); return pick(ws, 'open')?.call(this, ws); },
+            message(ws: any, m: any) { return pick(ws, 'message')?.call(this, ws, m); },
+            close(ws: any, code: number, reason: string) { sockets.delete(ws); return pick(ws, 'close')?.call(this, ws, code, reason); },
+            drain(ws: any) { return pick(ws, 'drain')?.call(this, ws); },
+        };
+        if (isSiteServer) {
+            if (appSocket) {
+                delete o.port;
+                delete o.hostname;
+                o.unix = appSocket;
+                try { unlinkSync(appSocket); } catch {}
+            } else {
+                o.port = port;
+                o.hostname = '127.0.0.1';
+            }
+        }
+        const server = real.call(Bun, o);
+        if (active) {
+            if (typeof server.requestIP === 'function') {
+                const origRequestIP = server.requestIP;
+                server.requestIP = function (req: Request) {
+                    const ip = origRequestIP.call(server, req);
+                    if (ip !== null)
+                        return ip;
+                    return active.has(req) ? { address: '127.0.0.1', family: 'IPv4', port: 0 } : null;
+                };
+            }
+            if (typeof server.upgrade === 'function') {
+                const origUpgrade = server.upgrade;
+                server.upgrade = function (req: Request, ...args: any[]) {
+                    const had = active.has(req);
+                    if (had) {
+                        active.delete(req);
+                        upgraded!.add(req);
+                    }
+                    try {
+                        const ok = origUpgrade.call(server, req, ...args);
+                        if (!ok && had) {
+                            upgraded!.delete(req);
+                            active.add(req);
+                        }
+                        return ok;
+                    } catch (e) {
+                        if (had) {
+                            upgraded!.delete(req);
+                            active.add(req);
+                        }
+                        throw e;
+                    }
+                };
+            }
+        }
+        serving = true;
+        servers.push(server);
+        return server;
+    };
+    // Handler files (`.server.ts`): a request the server marks (X-EveryHTTP-Handler, which it sets and strips from
+    // visitors') runs that file's default export, a fetch-style function or `{fetch}`, loaded the first time it's
+    // asked for and again when the file changes.  It may stream its answer; an error it throws is a 500, the error in
+    // the site's log; and it accepts a WebSocket with server.upgrade(req), its module exporting `websocket` with open,
+    // message and close as Bun.serve takes them.
+    const handlers = new Map<string, any>();
+    const handlerServer = (server: any, file: string) => new Proxy(server, {
+        get(t: any, k: any) {
+            if (k === 'upgrade')
+                return (req: Request, opts: any = {}) => t.upgrade(req, { ...opts, data: { ...(opts.data ?? {}), everyhttpHandler: file } });
+            const v = t[k];
+            return typeof v === 'function' ? v.bind(t) : v;
+        },
+    });
+    async function runHandler(file: string, req: Request, server: any) {
+        try {
+            const at = statSync(file).mtimeMs;
+            let h = handlers.get(file);
+            if (!h || h.at !== at) {
+                const m = await import(file + '?at=' + at);
+                const d = m.default;
+                const fetch = typeof d === 'function' ? d : d && typeof d.fetch === 'function' ? d.fetch.bind(d) : null;
+                if (!fetch)
+                    return new Response(file.split('/').pop() + ' exports no handler: export default a function, or {fetch}\n', { status: 500 });
+                h = { at, fetch, websocket: m.websocket ?? d?.websocket };
+                handlers.set(file, h);
+            }
+            return await h.fetch(req, handlerServer(server, file));
+        } catch (e) {
+            console.error(e);
+            return new Response("The site's handler failed; its log says why.\n", { status: 500 });
+        }
+    }
+    // A stop (the server's stopSignal: an idle stop, a restart, its module taken off the list): no new requests, those
+    // in progress finish, and each WebSocket is closed with 1001, going away, so its visitor knows to come back; then
+    // it ends.  The server kills it if that takes longer than limits.programs.stopTimeout.  Windows has no signal for
+    // this, so there the server asks with a request (X-EveryHTTP-Stop, which it strips from visitors').
+    let finishing = false;
+    async function finishAndEnd() {
+        if (finishing)
+            return;
+        finishing = true;
+        for (const ws of sockets) {
+            try { ws.close(1001, 'going away'); } catch {}
+        }
+        await Promise.allSettled(servers.map((s) => s.stop(false)));
+        process.exit(0);
+    }
+    process.on('SIGTERM', finishAndEnd);
+    // Under --watch (a site's bun.watch), Bun restarts itself in place when the site's code changes, and a program that
+    // fails to load, or throws once it serves, waits for the next change instead of ending, so the server would see
+    // neither.  A program that fails to load answers 503 until its code is fixed (the error is in the site's log), and
+    // an error nothing handles once it serves ends it, as it would without --watch.
+    if (process.execArgv.includes('--watch')) {
+        const failed = (event: string) => (e: any) => {
+            if (!serving) {
+                console.error(e);
+                console.error("everyhttp: the site's program failed to load; if its serve.ts isn't a Bun program (a browser's"
+                    + " script), the site's entry shouldn't name it (docs/mixing.md)");
+                (Bun as any).serve({ fetch: () => new Response("The site's program failed to load; its log says why.\n",
+                    { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' } }) });
+                return;
+            }
+            if (process.listenerCount(event) > 1)
+                return; // the program handles its own
+            console.error(e);
+            process.exit(1);
+        };
+        process.on('uncaughtException', failed('uncaughtException'));
+        process.on('unhandledRejection', failed('unhandledRejection'));
+    }
+    // fetch to the site's own port goes to its socket where it has one, and otherwise direct.  A site that reaches the
+    // network only through its proxy socket (macOS, and Linux without user namespaces) sends every other fetch there;
+    // the proxy reads where to go from the request or the TLS handshake, and refuses this machine's own addresses.
+    const proxy = process.env.ALL_PROXY;
+    const proxySocket = proxy && proxy.startsWith('socks5h://localhost') ? proxy.slice('socks5h://localhost'.length) : '';
+    if (appSocket || proxySocket) {
+        const realFetch = globalThis.fetch;
+        const isOwnPort = (input: any) => {
+            try {
+                const url = new URL(input.url ?? input);
+                return (url.hostname === '127.0.0.1' || url.hostname === 'localhost') && Number(url.port) === port;
+            } catch {
+                return false;
+            }
+        };
+        (globalThis as any).fetch = (input: any, init?: any) => {
+            if (isOwnPort(input))
+                return appSocket ? realFetch(input, { ...init, unix: appSocket }) : realFetch(input, init);
+            return proxySocket ? realFetch(input, { ...init, unix: init?.unix ?? proxySocket }) : realFetch(input, init);
+        };
+    }
+
+  # The program a site's Bun runs when its handler files (.server.ts) are all it runs: the preload sends each
+  # handler's requests to its file, and this answers anything else, which the server never sends it.
+  everyhttp-handlers.ts: |
+    Bun.serve({ fetch() { return new Response('No handler is named here.\n', { status: 404 }); } });
+
+# Bun's own settings, the keys of its entry in everyhttp.yaml's modules map besides the server's own; everyhttp install
+# bun writes each at its template value.
+settings:
+  watch:
+    kind: onOff
+    template: on
+    site: safer
+    means: "Automatically restart Bun when the entry script or an imported file changes (ignored on Windows)"
+    words: {on: [--watch]}
+    # Not passed on Windows, where Bun's watcher keeps the files it watches open and refuses saves and editors' safe
+    # writes (Eric: wait for Bun to fix it; look again at each Bun release this module moves to).
+    ignoredOn: [windows]
+  # Files at the top of a site's app folder that are Bun's programs, never sent to visitors whether or not the site
+  # runs them (someone may have put one there expecting it to run).  A site may add names; [] holds none.
+  programFiles:
+    kind: names
+    most: 8
+    template: [serve.ts]
+    site: more
+    protects: programFiles
+    means: "Top-level app files reserved as Bun server scripts and never served directly over HTTP"
+
+runtime:
+  # What one awake site holds, which the server reserves for a start until the site has a history of its own: a
+  # guess until it is measured (Bun's own program, about 40 MB, and an app's memory).
+  awakeMemory: 64M
+  model: appServer
+  protocol: http
+  program: bun
+  # {setting:watch} first: --watch when the site's watch is on.
+  args: ["{setting:watch}", "--preload", "{runtime}/everyhttp-preload.ts", "{entry}"]
+  env:
+    - "PORT={port}"
+    - "HOME={folder:home}"
+    - "BUN_INSTALL_CACHE_DIR={folder:temp}/bun-install-cache"
+  entryEndings: [.ts, .js]        # what a site's entry may name for Bun, which runs it as its server or as a handler
+  entryRuns: [server, handler]    # so the entry says which: run: server or run: handler
+  handlerEndings: [.server.ts, .server.tsx, .server.jsx] # a file the URL names that runs in the site's Bun: export
+                                  # default a fetch-style function (in TypeScript, with JSX or not, or JSX alone)
+  handlerProgram: everyhttp-handlers.ts # what runs them, and a handler entry, when the site's entry isn't Bun's server
+  dataFolders: [temp, home]
+  # Any answer counts; a site's own 404 is fine.  The path is one an application won't take for one of its own.
+  healthPath: /.everyhttp-health
+  stopSignal: 15
+  stopRequest: on                 # on Windows, which has no signals: a request to healthPath with X-EveryHTTP-Stop
+  abortRequest: on                # a visitor left before the answer began: X-EveryHTTP-Abort aborts req.signal, answered once the handler settles
+  # A cron job's `bun scripts/x.ts`.
+  jobProgram: bun
+  jobEnv: ["HOME={folder:home}", "BUN_INSTALL_CACHE_DIR={folder:temp}/bun-install-cache"]
