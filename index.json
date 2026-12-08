@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-08T19:36:49Z",
+  "made": "2026-12-08T21:37:28Z",
   "modules": [
     {
       "name": "admin",
@@ -40,6 +40,27 @@
         },
         "windows-x64": {
           "size": 3577891
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "admin",
+      "version": "0.1.4",
+      "summary": "Web Admin interface for managing server settings, sites, accounts, logs, and modules.",
+      "folder": "packages/admin/0.1.4/",
+      "systems": {
+        "linux-arm64": {
+          "size": 3640518
+        },
+        "linux-x64": {
+          "size": 3640518
+        },
+        "macos-arm64": {
+          "size": 3640518
+        },
+        "windows-x64": {
+          "size": 3640518
         }
       },
       "parts": []
