@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-08T21:37:28Z",
+  "made": "2026-12-08T22:55:21Z",
   "modules": [
     {
       "name": "admin",
@@ -119,6 +119,24 @@
       },
       "parts": [],
       "runtime": true
+    },
+    {
+      "name": "email",
+      "version": "1.2.1+1",
+      "summary": "Multi-site email hosting powered by Stalwart 1.2.1 with per-site domains, mailboxes, quotas, and outbound limits.",
+      "folder": "packages/email/1.2.1+1/",
+      "systems": {
+        "linux-x64": {
+          "size": 73689529
+        }
+      },
+      "parts": [],
+      "listen": [
+        ":25",
+        ":465",
+        ":587",
+        ":993"
+      ]
     },
     {
       "name": "mariadb",

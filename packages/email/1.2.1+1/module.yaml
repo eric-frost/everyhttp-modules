@@ -1,0 +1,214 @@
+# Email hosting service module for EveryHTTP.
+#
+# Runs the unmodified official Stalwart 1.2.1 static binary (`bin/stalwart`, started by
+# `bin/everyhttp-email --daemon`, which writes its store descriptor; its management
+# credential comes from the core, in its environment only), the
+# pure-D `bin/everyhttp-netbridge` (0600 Unix sockets <-> Stalwart's private-netns
+# 127.0.0.1 listeners) and the pure-D `bin/everyhttp-email` controller in one
+# memory cgroup.  The core accepts mail connections on `listen`, checks bans and
+# per-address bounds, and hands each to its stream socket with a PROXY v2 header.
+# The module keeps no login per site (`siteHolds`): the disk guard's holds and figures name the
+# site itself, and the core tells the controller the band of the mail store's disk and each
+# site's room, writes the lines of sites' mail logs for it, and stores the mail it catches.
+# Linux only.
+manifest: 1
+name: email
+displayName: Email
+version: 1.2.1+1
+summary: "Multi-site email hosting powered by Stalwart 1.2.1 with per-site domains, mailboxes, quotas, and outbound limits."
+licence: "AGPL-3.0-only AND Apache-2.0 AND MPL-2.0"
+service:
+  kind: mail
+  asks: serviceItems
+  transport: tcp+proxy
+  listen: [":25", ":465", ":587", ":993"]
+  controlSocket: [admin.sock, hook.sock]
+  streams:
+    - {port: 25, socket: smtp.sock}
+    - {port: 465, socket: smtps.sock}
+    - {port: 587, socket: submission.sock}
+    - {port: 993, socket: imaps.sock}
+    - {port: 4190, socket: sieve.sock}
+  # No way out until the first boot's setup is done (Bootstrap.d): its first start would fetch Stalwart's web
+  # interface from GitHub, which Stage 2 turns off for good.
+  egress: {tcpPorts: [25, 465, 587, 443], resolver: yes, sockets: ["antimalware/scan.sock"], onlyAfter: stage/ready}
+  dnsKeyZones:
+    spamhausDqsKeyFile: "dq.spamhaus.net"
+  loopbackPorts: [10025, 10465, 10587, 10588, 10993, 14190, 18080, 18081]
+  needsCerts: yes
+  siteHolds: yes
+  sealKey: yes
+  backupChannel: yes
+  tools:
+    import: [bin/everyhttp-email-restore, "{item}"]
+  dnsClaims:
+    - {ownerPattern: "@", rrType: MX}
+    - {ownerPattern: "@", rrType: TXT, valuePrefix: "v=spf1 "}
+    - {ownerPattern: "_everyhttp-mail-verify", rrType: TXT, valuePrefix: "everyhttp-mail="}
+    - {ownerPattern: "<label>._domainkey", rrType: TXT, valuePrefix: "v=DKIM1;"}
+    - {ownerPattern: "<label>._domainkey", rrType: CNAME, targetSetting: "dkimDelegateZone"}
+    - {ownerPattern: "_dmarc", rrType: TXT, valuePrefix: "v=DMARC1;"}
+    - {ownerPattern: "_mta-sts", rrType: TXT, valuePrefix: "v=STSv1;"}
+    - {ownerPattern: "mta-sts", rrType: CNAME, targetSetting: "hostname"}
+    - {ownerPattern: "autoconfig", rrType: CNAME, targetSetting: "hostname"}
+  httpRoutes:
+    hostSetting: hostname
+    enableSetting: webmail
+    socket: jmap.sock
+    banScope: service:email:webmail
+    wellKnownPath: "/.well-known/jmap"
+    wellKnownUpstreamPath: "/jmap/session"
+    apiPath: "/jmap/"
+    uploadPrefix: "/jmap/upload/"
+    downloadPrefix: "/jmap/download/"
+    eventSourcePath: "/jmap/eventsource"
+    blockedPrefixes: ["/api/", "/api"]
+    maxJsonBodyBytes: 1048576
+    maxJsonDepth: 32
+    auxiliaryHostPrefixes: ["mta-sts.", "autoconfig."]
+    pagesPrefix: "/webmail/"
+    pagesFolder: "webmail"
+    pagesIndex: "index.html"
+    pagesHiddenPrefixes: ["/webmail/_frame/"]
+    pagesWorkers: ["/webmail/_frame/sw.js"]
+    pagesPolicy: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; frame-src {origin}/webmail/_frame/; worker-src {origin}/webmail/_frame/sw.js; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types solarite email-srcdoc"
+    authPrefix: "/webmail/auth/"
+    authLoginAction: "webmail.login"
+    authFetchAction: "webmail.auth"
+    authLogoutAction: "webmail.logout"
+    passwordAction: "webmail.password"
+    allowedCapabilities:
+      - "urn:ietf:params:jmap:core"
+      - "urn:ietf:params:jmap:mail"
+      - "urn:ietf:params:jmap:submission"
+      - "urn:ietf:params:jmap:quota"
+      - "urn:ietf:params:jmap:sieve"
+      - "urn:ietf:params:jmap:vacationresponse"
+    allowedMethods:
+      - "Mailbox/get"
+      - "Mailbox/changes"
+      - "Mailbox/query"
+      - "Mailbox/set"
+      - "Thread/get"
+      - "Thread/changes"
+      - "Email/get"
+      - "Email/changes"
+      - "Email/query"
+      - "Email/queryChanges"
+      - "Email/set"
+      - "Identity/get"
+      - "Identity/changes"
+      - "Identity/set"
+      - "EmailSubmission/get"
+      - "EmailSubmission/changes"
+      - "EmailSubmission/query"
+      - "EmailSubmission/set"
+      - "Quota/get"
+      - "Quota/changes"
+      - "SieveScript/get"
+      - "SieveScript/set"
+      - "SieveScript/validate"
+      - "VacationResponse/get"
+      - "VacationResponse/set"
+  secretFiles: [keys/admin.key, keys/admin-principal.key, keys/server.key]
+  programs:
+    daemon:
+      program: bin/everyhttp-email
+      args: ["--daemon", "{stateFolder}", "{moduleFolder}", "{setting:storeMemory}"]
+      sees: [data, tmp, etc, "stage:read"]
+      env: {STALWART_RECOVERY_ADMIN: "admin:{secretFile:keys/admin.key}"}
+      envOnlyBefore: stage/ready
+    bridge:
+      program: bin/everyhttp-netbridge
+      args: ["--run", "{runFolder}", "--jmap"]
+      sees: [run]
+      listens: [18090]
+    controller:
+      program: bin/everyhttp-email
+      args: ["--ipc", "{stateFolder}", "{moduleFolder}"]
+      sees: [controller, stage, "keys:read"]
+      noSockets: yes
+  folders: [data, tmp, etc, controller, stage, keys]
+  itemNames: {most: 253, letters: "a-z0-9.-", reserved: [localhost, invalid, local, example, internal, arpa]}
+  loginNames: {most: 64, letters: "a-z0-9._-"}
+  backup:
+    dump: emailArchive
+    changeLog: jmapJournal
+    skipFolders: [data, tmp]
+  memory:
+    auto: {share: 6.25%, least: 384M, most: 4G}
+    parts:
+      base: 112M
+      storeMemory: {auto: {tiers: {384M: 25%, 512M: 30%, 1G: 33%}, above: 35%}}
+      cacheMemory: {auto: {tiers: {384M: 25%, 512M: 30%, 1G: 33%}, above: 35%}}
+      maxBufferedMemory: {auto: {tiers: {384M: 35%, 512M: 25%, 1G: 19%}, above: 15%}}
+      sessionMemory: {auto: {tiers: {384M: 15%}, above: 15%}}
+      messageSize: {auto: {tiers: {512M: 18M}, above: 25M}}
+    fits: {part: maxBufferedMemory, per: messageSize, factor: 2.2, refuseBelow: 2, warnBelow: 4}
+settings:
+  hostname: {kind: names, fqdn: yes, most: 1, template: [], install: yes, site: no,
+    means: "Mail server hostname used for MX records, SMTP greetings, and TLS certificates"}
+  outboundIps: {kind: names, most: 64, template: [], site: no,
+    means: "Outbound IP pools as pool=ip@ehlo (empty uses the host default address)"}
+  antimalware: {kind: choice, values: [off, auto, required], template: auto, site: no,
+    means: "Scan email through the antimalware module when installed: off, auto, or required"}
+  webmail: {kind: onOff, template: on, site: no,
+    means: "Serve bundled webmail at /webmail/ on the mail hostname"}
+  allowedDomains: {kind: names, fqdn: yes, template: [], site: fewer,
+    means: "Domains sites may enable mail for (empty: root only; ownNames: site domains)"}
+  mailboxes: {kind: count, template: 25, least: 0, most: 100000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum mailboxes per site (0 disables mail for the site)"}
+  mailboxSize: {kind: size, template: 2G, least: 1M, most: 16T, site: lower,
+    means: "Maximum logical storage size per mailbox"}
+  messageSize: {kind: size, auto: yes, template: auto, least: 1M, most: 512M, site: lower,
+    means: "Maximum message size accepted (auto: 18M below 1G service memory, 25M at 1G+)"}
+  sendPerHour: {kind: count, template: 100, least: 0, most: 1000000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum outbound messages a site may send per hour"}
+  mailboxSendPerHour: {kind: count, template: 50, least: 0, most: 100000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum outbound messages a single mailbox may send per hour"}
+  forwarding: {kind: choice, values: [off, internal, any], template: internal, site: safer,
+    means: "Allowed mail forwarding targets: off, internal (same site), or any"}
+  spamAction: {kind: choice, values: [reject, junk, tag], template: junk, site: safer,
+    means: "Action taken on incoming messages flagged by the spam filter"}
+  sendTo: {kind: choice, values: [members, any], template: any, site: safer,
+    means: "Allowed outbound recipients: members (confirmed site members) or any"}
+  relay: {kind: choice, values: [off, catch, smarthost, direct], template: direct, site: safer,
+    means: "Outbound delivery mode: off, catch (capture locally), direct, or smarthost (refuses delivery until configured)"}
+  smarthost: {kind: endpoint, template: off, site: safer,
+    means: "Upstream SMTP relay endpoint used when relay is set to smarthost"}
+  spamhausDqsKeyFile: {kind: secretFile, template: off, site: no,
+    means: "Optional Spamhaus DQS key file under secrets/ for DNSBL lookups (off disables)"}
+  receivePerMinute: {kind: count, template: 200, least: 1, most: 100000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum inbound messages per minute per recipient domain from one sender network"}
+  imapSessionsPerMailbox: {kind: count, template: 15, least: 1, most: 1024, leftOut: most, attack: yes, site: lower,
+    means: "Maximum concurrent IMAP sessions per mailbox"}
+  maxRecipientsPerMessage: {kind: count, template: 50, least: 1, most: 1000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum recipients allowed per outbound message"}
+  outboundSpamScore: {kind: count, template: 8, least: 1, most: 50, leftOut: template, site: lower,
+    means: "Spam score at or above which outbound site messages are rejected"}
+  addressConnections: {kind: count, template: 64, least: 1, most: 10000, leftOut: most, attack: yes, site: no,
+    means: "Maximum concurrent mail connections per client IP"}
+  addressConnectRate: {kind: count, template: 30, least: 1, most: 10000, leftOut: most, attack: yes, site: no,
+    means: "Maximum new mail connections per minute per client IP"}
+  maxBounceRate: {kind: count, template: 10, least: 0, most: 100, site: no,
+    means: "24-hour hard-bounce percentage that pauses outbound mail for a site (0 disables)"}
+  detachedGrace: {kind: time, template: 72h, least: 1h, most: 30d, site: no,
+    means: "Grace period before archiving mail for a domain detached from its site"}
+  dkimDelegateZone: {kind: names, fqdn: yes, most: 1, template: [], site: no,
+    means: "DNS zone used for CNAME delegation of DKIM keys (empty disables)"}
+  dmarcReportAddress: {kind: names, most: 1, template: [], site: no,
+    means: "Email address receiving DMARC aggregate reports (empty disables)"}
+  allowMxOnlyProof: {kind: onOff, template: off, site: no,
+    means: "Allow an MX record alone to prove domain ownership on single-tenant servers"}
+  healthCheckInterval: {kind: time, template: off, mayOff: yes, least: 1h, most: 7d, site: no,
+    means: "Interval between automatic mail health checks (off for manual only)"}
+  daemonLogMax: {kind: size, template: 100M, least: 10M, most: 10G, site: no,
+    means: "Maximum mail server log file size before rotation"}
+  startWait: {kind: time, template: 30s, least: 1s, most: 5m, site: no,
+    means: "Maximum time to wait for the mail server to start"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "Maximum wait time for a mail controller request"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/email-1.2.1-1/email-1.2.1-1-linux-x64.zip, sha256: d6b2efcd8653ea327f08406f19b1b467a6d3be09f2d22446a3631dc7b5db7a3f, size: 73689529, whole: on}
