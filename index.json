@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-07T23:01:10Z",
+  "made": "2026-12-08T19:36:49Z",
   "modules": [
     {
       "name": "admin",
@@ -40,6 +40,18 @@
         },
         "windows-x64": {
           "size": 3577891
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "antimalware",
+      "version": "0.1.0",
+      "summary": "Passive malware and webshell scanner for hosted sites.",
+      "folder": "packages/antimalware/0.1.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 15357564
         }
       },
       "parts": []
