@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-09T03:08:25Z",
+  "made": "2026-12-09T07:04:35Z",
   "modules": [
     {
       "name": "admin",
@@ -131,6 +131,19 @@
       "systems": {
         "linux-x64": {
           "size": 2613881
+        }
+      },
+      "parts": [],
+      "service": true
+    },
+    {
+      "name": "backups",
+      "version": "0.1.1",
+      "summary": "Encrypted, deduplicated backups for hosted sites and server state.",
+      "folder": "packages/backups/0.1.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 2231729
         }
       },
       "parts": [],
