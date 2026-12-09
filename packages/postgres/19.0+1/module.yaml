@@ -1,0 +1,123 @@
+# PostgreSQL database service module for EveryHTTP.
+#
+# Runs one shared PostgreSQL postmaster per active major series (each in its
+# own mount namespace), behind a single @safe session-mode pooler and an
+# independent controller with its own SQLite controller.db.  The first release
+# publishes PostgreSQL 19 alone; 18 is built as a test pair to verify
+# side-by-side operation and in-place upgrades.  Linux only.
+manifest: 1
+name: postgres
+displayName: PostgreSQL
+version: 19.0+1
+summary: "PostgreSQL database server with per-site isolation and connection pooling."
+homepage: https://www.postgresql.org
+licence: PostgreSQL
+service:
+  kind: database
+  sideBySide: on
+  asks: serviceItems
+  programs:
+    setup:
+      program: bin/everyhttp-postgres-setup
+      eachVersion: on
+      runs: beforeEach
+      args: ["--data", "{dataFolder}", "--run", "{runFolder}", "--series", "{series}"]
+    daemon:
+      program: bin/postgres
+      eachVersion: on
+      args: ["-D", "{dataFolder}", "-c", "config_file={runFolder}/postgresql.conf"]
+    pool:
+      program: bin/everyhttp-postgres-pooler
+      args: ["--run", "{runFolder}", "--state", "{stateFolder}"]
+    controller:
+      program: bin/everyhttp-postgres-controller
+      args: ["--ipc", "3", "--run", "{runFolder}", "--state", "{stateFolder}"]
+  folders: [data, tmp, spool]
+  sharedFolders: [tmp]
+  moveRoom: 110%
+  itemNames:
+    most: 56
+    letters: "a-z0-9_"
+    reserved: [postgres, template0, template1, everyhttp_template, everyhttp]
+  loginNames:
+    most: 56
+    letters: "a-z0-9_"
+  localService:
+    tcpPort: 5432
+    unixPaths: [/run/postgresql/.s.PGSQL.5432, /tmp/.s.PGSQL.5432]
+    socket: pool.sock
+    header: proxy-v2
+    tcp: boxSockets
+  issues:
+    PGHOST: /run/postgresql
+    PGPORT: "5432"
+    PGUSER: "{login}"
+    PGPASSWORD: "{password}"
+    PGDATABASE: "{onlyOwnItem}"
+    DB_CONNECTION: pgsql
+    DB_HOST: /run/postgresql
+    DB_PORT: "5432"
+    DB_DATABASE: "{onlyOwnItem}"
+    DB_USERNAME: "{login}"
+    DB_PASSWORD: "{password}"
+    DATABASE_URL: "postgresql://{login}:{password}@127.0.0.1:5432/{onlyOwnItem}"
+  tools:
+    export: [bin/everyhttp-postgres-load, "--dump", "{item}"]
+    import: [bin/everyhttp-postgres-load, "{emptyFirst:--empty-first}", "{item}"]
+    extract: [bin/everyhttp-postgres-extract, "--job", "{jobFolder}", "--item", "{item}"]
+    rebuild: [bin/everyhttp-postgres-rebuild, "--job", "{jobFolder}", "--item", "{item}", "--dump-with", "{dumpVersionFolder}"]
+    forward: tcpPort
+  backup:
+    dump: pg-pages
+    mode: groupedDeltas
+    rebaseAt: 50%
+    changeLog: none
+    serverParts: on
+    restoreFrom: [keptLooks, store]
+    skipFolders: [data, tmp, spool]
+  memory:
+    auto: {share: 12.5%, least: 384M, most: 16G}
+    parts:
+      base: 200M
+      dataCache: {auto: {share: 35%}}
+      allSites.connections: {auto: {share: 45%, each: 6M, least: 10, most: 10000}}
+      connectionMemory: {auto: {of: allSites.connections, part: 25%, least: 32M, most: 512M}}
+settings:
+  connections: {kind: count, template: 10, least: 1, most: 10000, leftOut: most, site: lower,
+    means: "Maximum concurrent database connections per site"}
+  queryTime: {kind: time, template: 30s, least: 1s, most: 1d, site: lower,
+    means: "Maximum execution time for a single SQL statement"}
+  transactionTime: {kind: time, template: 5m, least: 10s, most: 1d, site: lower,
+    means: "Maximum lifetime of an open transaction"}
+  tempSpace: {kind: size, template: 1G, least: 16M, most: 256G, leftOut: most, site: lower,
+    means: "Maximum temporary disk space used by one site's sessions"}
+  connectionMemory: {kind: size, auto: yes, template: auto, least: 32M, most: 512M, site: lower,
+    means: "Maximum memory allocated per database connection"}
+  env: {kind: onOff, template: on, gives: issuedVariables, site: safer,
+    means: "Inject PG*, DB_*, and DATABASE_URL environment variables into site programs"}
+  allSites.connections: {kind: count, auto: yes, template: auto, least: 10, most: 100000, site: no,
+    means: "Maximum PostgreSQL backend processes across all sites (raising requires major restart)"}
+  allSites.tempSpace: {kind: size, template: 20G, least: 1G, most: 1T, leftOut: most, site: no,
+    means: "Maximum temporary disk space across all sites"}
+  dataCache: {kind: size, auto: yes, template: auto, least: 32M, most: 128G, site: no,
+    means: "Shared buffer cache divided across running PostgreSQL majors (requires major restart)"}
+  walSize: {kind: size, auto: yes, template: auto, least: 256M, most: 64G, site: no,
+    means: "Maximum WAL retained between checkpoints per running PostgreSQL major"}
+  idleTransaction: {kind: time, template: 1m, least: 5s, most: 1d, site: no,
+    means: "Maximum idle time before closing an open transaction"}
+  idleSession: {kind: time, template: 5m, least: 10s, most: 1d, site: no,
+    means: "Maximum idle time for a client session outside a transaction"}
+  poolIdle: {kind: time, template: 1m, least: 0s, most: 1h, site: no,
+    means: "Idle timeout before closing a spare pooled backend process"}
+  parallelWorkers: {kind: count, template: 0, least: 0, most: 256, leftOut: template, site: no,
+    means: "Shared background worker pool for parallel queries (requires major restart)"}
+  changeLogSize: {kind: size, template: 10G, least: 1G, most: 1T, leftOut: most, site: no,
+    means: "Maximum WAL spool size kept during an ext4/XFS backup window"}
+  startWait: {kind: time, template: 30s, least: 0s, most: 5m, site: no,
+    means: "Maximum time a client connection waits while PostgreSQL starts"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "Maximum wait time for a PostgreSQL controller request"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/postgres-19.0-1/postgres-19.0-1-linux-x64.zip, sha256: 378c9f5230f99f52b024da6d7242319822989d326f4145c506ca0a1511a51bd5, size: 24030346, whole: on}

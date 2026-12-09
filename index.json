@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-09T02:07:05Z",
+  "made": "2026-12-09T02:29:50Z",
   "modules": [
     {
       "name": "admin",
@@ -1060,6 +1060,19 @@
       ],
       "partsCalled": "extensions",
       "runtime": true
+    },
+    {
+      "name": "postgres",
+      "version": "19.0+1",
+      "summary": "PostgreSQL database server with per-site isolation and connection pooling.",
+      "folder": "packages/postgres/19.0+1/",
+      "systems": {
+        "linux-x64": {
+          "size": 24030346
+        }
+      },
+      "parts": [],
+      "service": true
     },
     {
       "name": "ssh",
