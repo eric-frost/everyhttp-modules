@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-08T22:55:21Z",
+  "made": "2026-12-09T02:01:21Z",
   "modules": [
     {
       "name": "admin",
@@ -78,6 +78,19 @@
       "parts": []
     },
     {
+      "name": "antimalware",
+      "version": "0.2.0",
+      "summary": "Passive malware and webshell scanner for hosted sites, and mail attachment scanning before delivery.",
+      "folder": "packages/antimalware/0.2.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 21967791
+        }
+      },
+      "parts": [],
+      "service": true
+    },
+    {
       "name": "app-catalog",
       "version": "1.0.0",
       "summary": "Lists and validates app templates.",
@@ -99,7 +112,8 @@
           "size": 2613881
         }
       },
-      "parts": []
+      "parts": [],
+      "service": true
     },
     {
       "name": "bun",
@@ -136,7 +150,9 @@
         ":465",
         ":587",
         ":993"
-      ]
+      ],
+      "service": true,
+      "listens": true
     },
     {
       "name": "mariadb",
@@ -148,7 +164,8 @@
           "size": 24760218
         }
       },
-      "parts": []
+      "parts": [],
+      "service": true
     },
     {
       "name": "oxc",
@@ -1037,7 +1054,9 @@
       "parts": [],
       "listen": [
         ":2222"
-      ]
+      ],
+      "service": true,
+      "listens": true
     },
     {
       "name": "wasm",
