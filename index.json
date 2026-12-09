@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-09T02:29:50Z",
+  "made": "2026-12-09T02:53:15Z",
   "modules": [
     {
       "name": "admin",
@@ -133,6 +133,20 @@
       },
       "parts": [],
       "runtime": true
+    },
+    {
+      "name": "dns",
+      "version": "3.6.2+1",
+      "summary": "Authoritative DNS hosting powered by Knot DNS 3.6.2 with DNSSEC and ACME DNS-01 support.",
+      "folder": "packages/dns/3.6.2+1/",
+      "systems": {
+        "linux-x64": {
+          "size": 6987665
+        }
+      },
+      "parts": [],
+      "service": true,
+      "listens": true
     },
     {
       "name": "email",

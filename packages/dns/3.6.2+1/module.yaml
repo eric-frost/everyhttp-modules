@@ -1,0 +1,73 @@
+# Authoritative DNS service module for EveryHTTP.
+#
+# Runs Knot DNS 3.6.2 (`bin/knotd`) with pre-bound port-53 UDP+TCP sockets
+# handed over via LISTEN_FDS/LISTEN_PID beside the pure-D Apache-2.0 controller
+# (`bin/everyhttp-dns`) in one memory cgroup.  Linux only.
+manifest: 1
+name: dns
+displayName: DNS
+version: 3.6.2+1
+summary: "Authoritative DNS hosting powered by Knot DNS 3.6.2 with DNSSEC and ACME DNS-01 support."
+licence: "GPL-2.0-or-later AND Apache-2.0 AND LGPL-2.1-or-later AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND OLDAP-2.8 AND BSD-3-Clause AND MIT AND MPL-2.0"
+service:
+  kind: dns
+  asks: serviceItems
+  settle: no
+  backupChannel: yes
+  provides: [dns01]
+  transport: udp+tcp
+  controlSocket: knot.sock
+  sealKey: yes
+  dynamicPeers: yes
+  compaction: {kind: lmdb, helper: bin/mdb_copy, envs: [confdb, journal, keys, catalog]}
+  daemonHelpers: [bin/keymgr]
+  daemonHelperArgs: {confFlag: "-C", confPath: data/confdb, subcommands: [import-pem, ds, dnskey, set, delete]}
+  programs:
+    daemon: {program: bin/everyhttp-dns, args: ["--daemon", "{runFolder}", "{stateFolder}", "{moduleFolder}"], sees: [data, tmp, run]}
+    controller: {program: bin/everyhttp-dns, args: ["--ipc", "{runFolder}", "{stateFolder}", "--module", "{moduleFolder}"], sees: [controller, tmp, run], noSockets: yes}
+  folders: [data, controller, tmp]
+  itemNames: {most: 253, letters: "a-z0-9.-", reserved: [localhost, invalid, local, example]}
+  loginNames: {most: 80, letters: "a-z0-9_"}
+  tools:
+    import: [bin/everyhttp-dns-restore, "{item}"]
+  backup:
+    dump: dnsZoneArchive
+    changeLog: dnsJournal
+    serverDump: dnsServer
+    serverFiles: [services/dns/controller/tsig.keys]
+    skipFolders: [data, tmp]
+  memory:
+    auto: {share: 3.12%, least: 128M, most: 4G}
+    parts:
+      base: 48M
+settings:
+  nameServers: {kind: names, fqdn: yes, install: yes, template: [], site: no,
+    means: "Authoritative nameserver hostnames for hosted zones"}
+  siteIps: {kind: names, fqdn: yes, install: yes, template: [], site: no,
+    means: "Public IPv4/IPv6 addresses for automatic site A/AAAA records (defaults to HTTP listener IPs)"}
+  autoCreateZones: {kind: onOff, template: on, site: no,
+    means: "Automatically create DNS zones for sites (non-root zones stay dormant until delegated)"}
+  allowedZones: {kind: names, fqdn: yes, template: [], site: fewer,
+    means: "Zones sites may manage (empty for root-only, ownNames, or explicit hostnames)"}
+  defaultDnssec: {kind: onOff, template: off, site: no,
+    means: "Enable automatic DNSSEC signing by default for newly created zones"}
+  autoCaa: {kind: choice, values: [off, issuewild, all], template: off, site: safer,
+    means: "Automatic ACME CAA record policy for hosted zones"}
+  defaultTtl: {kind: time, template: 5m, least: 1m, most: 1d, site: higher,
+    means: "Default TTL for automatic and newly created DNS records"}
+  recordsPerZone: {kind: count, template: 500, least: 10, most: 10000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum resource records allowed in a single DNS zone"}
+  zonesPerSite: {kind: count, template: 10, least: 0, most: 100, leftOut: most, attack: yes, site: lower,
+    means: "Maximum authoritative DNS zones a single site may own"}
+  rrlPerSecond: {kind: count, template: 20, least: 1, most: 100000, leftOut: most, attack: yes, site: no,
+    means: "DNS response rate limit per second per client prefix (slip=2)"}
+  tcpConnections: {kind: count, template: 256, least: 16, most: 65535, leftOut: most, attack: yes, site: no,
+    means: "Maximum concurrent TCP and zone-transfer connections"}
+  minTtl: {kind: time, template: 1m, least: 30s, most: 1h, site: no,
+    means: "Minimum TTL allowed on user-created DNS records"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "Maximum wait time for a DNS controller request"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/dns-3.6.2-1/dns-3.6.2-1-linux-x64.zip, sha256: 8f3749610b7bd18297d4aa63257e1fd15c7ded4da62fd1cc04ab65985783dcb4, size: 6987665, whole: on}
