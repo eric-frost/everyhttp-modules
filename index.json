@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-09T02:01:21Z",
+  "made": "2026-12-09T02:07:05Z",
   "modules": [
     {
       "name": "admin",
@@ -142,6 +142,26 @@
       "systems": {
         "linux-x64": {
           "size": 73689529
+        }
+      },
+      "parts": [],
+      "listen": [
+        ":25",
+        ":465",
+        ":587",
+        ":993"
+      ],
+      "service": true,
+      "listens": true
+    },
+    {
+      "name": "email",
+      "version": "1.2.1+2",
+      "summary": "Multi-site email hosting powered by Stalwart 1.2.1 with per-site domains, mailboxes, quotas, and outbound limits.",
+      "folder": "packages/email/1.2.1+2/",
+      "systems": {
+        "linux-x64": {
+          "size": 73691755
         }
       },
       "parts": [],
