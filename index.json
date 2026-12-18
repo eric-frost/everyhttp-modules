@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-18T05:28:02Z",
+  "made": "2026-12-18T07:13:33Z",
   "modules": [
     {
       "name": "admin",
@@ -1375,6 +1375,22 @@
         },
         "windows-x64": {
           "size": 22307328
+        }
+      },
+      "parts": [],
+      "runtime": true
+    },
+    {
+      "name": "wasm",
+      "version": "50.0.1+1",
+      "summary": "Runs a site's .wasm entry as a WASI HTTP component on Wasmtime.",
+      "folder": "packages/wasm/50.0.1+1/",
+      "systems": {
+        "linux-x64": {
+          "size": 24649648
+        },
+        "windows-x64": {
+          "size": 26909696
         }
       },
       "parts": [],
