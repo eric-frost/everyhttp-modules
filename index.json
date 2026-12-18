@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-18T05:19:04Z",
+  "made": "2026-12-18T05:20:11Z",
   "modules": [
     {
       "name": "admin",
@@ -1336,6 +1336,21 @@
       ],
       "service": true,
       "listens": true
+    },
+    {
+      "name": "typescript",
+      "version": "0.157.0+4",
+      "summary": "Compiles and bundles TypeScript and JSX for browsers on request, with Oxc and Rolldown.",
+      "folder": "packages/typescript/0.157.0+4/",
+      "systems": {
+        "linux-x64": {
+          "size": 6071287
+        },
+        "windows-x64": {
+          "size": 5697308
+        }
+      },
+      "parts": []
     },
     {
       "name": "wasm",

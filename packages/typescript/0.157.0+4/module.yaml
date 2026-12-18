@@ -1,0 +1,241 @@
+# The TypeScript compiler as an EveryHTTP module: the file `everyhttp install typescript` reads, through the modules
+# market.
+#
+# EveryHTTP's own compiler built from Oxc and the Rolldown bundler (src/), which the server's transform core starts for
+# each site that compiles TypeScript on request (docs/typescript.md, docs/modules.md "Modules that transform files").
+# Its helper program (`everyhttp-oxc`, or `everyhttp-oxc.exe` on Windows) is unpacked whole (`whole: on` in each
+# published market download) into `<modules>/typescript-0.157.0+4/`, and active only while `modules.typescript` is
+# listed with `enabled: on` at this version.
+#
+# Its programs are built from this checkout for each system by scripts/build-typescript.sh, into the store's
+# typescript-0.157.0+4 (Linux x64), typescript-0.157.0+4-linux-arm64, typescript-0.157.0+4-windows and
+# typescript-0.157.0+4-macos.  scripts/publish-market.py zips each platform's allowed binary (checking its executable
+# header against the target platform) into the market and writes its `download:` block with `whole: on` into the
+# market's copy of this file, so this source manifest names none.
+manifest: 1
+name: typescript
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: TypeScript
+version: 0.157.0+4
+summary: "Compiles and bundles TypeScript and JSX for browsers on request, with Oxc and Rolldown."
+licence: MIT
+
+fileTransform:
+  program: everyhttp-oxc
+  protocolVersion: 1
+  # What the helper says first; part of every compiled file's key, so a new build of it starts each site's over.
+  helperBanner: "everyhttp-oxc 0.157.0+4 rolldown 1.3.0"
+  cacheSubdir: typescript
+  cacheGeneration: 1
+  activation:
+    # The names `files` lists are always compiled; those `bundles` lists always bundled, as is a script asked for with
+    # ?bundle.
+    alwaysSetting: files
+    extraSetting: bundles
+    queryPatterns: ["*.js", "*.mjs"]
+    queryTrigger:
+      mode: anyOfKeys
+      keys: [bundle]
+      offValues: ["0", "false"]
+    query:
+      maxBytes: 2048
+      onOversize: passThrough
+      allowKeys: [bundle]
+      # `bundle` is on or off, whatever its value: ?bundle=2 is ?bundle, never a file of its own.
+      flagKeys: [bundle]
+      unknownKeys: ignore
+      decodeMode: cgi
+    # A compile error's script names the file, the line and the message only for a request from the machine itself.
+    varyLoopbackErrors: true
+  outputs:
+    mimeAllowlist: ["text/javascript; charset=utf-8"]
+    nosniff: false
+    deterministicOutput: false
+    streaming: none
+    # A compile error answers 200 with a script that shows it: a browser shows only "failed to load" for a module
+    # whose status isn't 2xx.
+    errorStatusAllowlist: [200]
+    onTransientFailure: error503
+    # What the machine itself is answered when the server stops a compile (maxBuildTime, maxOutputRatio, a helper of
+    # another release): the box an error script draws, with the server's sentence in it, as 200, since a browser runs
+    # no module whose status isn't 2xx.  Everyone else gets a plain 503, 502 or 500.
+    failureBody:
+      type: "text/javascript; charset=utf-8"
+      status: 200
+      escape: jsString
+      template: |
+        /* EveryHTTP couldn't compile this file: the reason is in the box and the error below. */
+        {
+          const reason = '{reason}';
+          const show = () => {
+            if (document.getElementById('everyhttp-build-error')) return;
+            const box = document.createElement('div');
+            box.id = 'everyhttp-build-error';
+            box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.66);padding:6vh 6vw;'
+              + 'overflow:auto;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#eee';
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#1e1e1e;border-top:4px solid #e5484d;padding:20px 24px;max-width:960px;'
+              + 'margin:auto;white-space:pre-wrap';
+            const title = document.createElement('div');
+            title.style.cssText = 'color:#ff8b8b;font-weight:bold;margin-bottom:8px';
+            title.textContent = 'TypeScript could not compile this file';
+            const message = document.createElement('div');
+            message.textContent = reason;
+            const close = document.createElement('div');
+            close.style.cssText = 'margin-top:16px;color:#999';
+            close.textContent = 'Fix the problem and reload the page.  Click to hide this.';
+            card.append(title, message, close);
+            box.append(card);
+            box.addEventListener('click', () => box.remove());
+            document.body.append(box);
+          };
+          if (typeof document !== 'undefined')
+            document.body ? show() : addEventListener('DOMContentLoaded', show);
+          throw new Error(reason);
+        }
+  invalidation:
+    mode: watchedDeps
+    # The nearest tsconfig.json above a file decides how it compiles: one added, changed or taken away compiles again.
+    configFiles: ["tsconfig.json"]
+    maxDeps: 2048
+    maxWatchDirs: 512
+  helper:
+    processModel: idlePooled
+    startTimeout: 10s
+    concurrency: onePerSite
+    lanes: 1
+    priority: normal
+    probeAdmission: false
+    baseMemory: 64M
+    rlimitDataMargin: 128M
+    maxOutputBytes: 256M
+    maxArtifactCacheShare: 0
+    brokerCapabilities: [statSiteFile, readSiteFile, checkDirectStatic]
+    brokerScope: webRoot
+    # Fixed, not settings (docs/constants.md): the longest a request waits for its compile before 503, how long a
+    # site's compiler stays after its last compile, and the most files and bytes one bundle reads.
+    wait: 30s
+    idle: 1m
+    brokerFiles: 2000
+    brokerBytes: 32M
+  cache:
+    binding: sourceContent
+    eviction: lru
+    maxAliasEntries: 4096
+
+# A site may set sourceMaps, minify, minifyIdentifiers, external and bundles as it likes (site: own); the others only
+# toward the server's side of them.
+settings:
+  mode:
+    kind: onOff
+    template: off
+    site: safer
+    gives: transformEnable
+    means: "Compile TypeScript files on demand for browsers (off serves files as-is)"
+  files:
+    kind: names
+    patterns: yes
+    template: ["*.ts", "*.mts", "*.tsx", "*.jsx"]
+    site: fewer
+    gives: transformFiles
+    means: "File patterns compiled as TypeScript (remove *.ts on sites serving MPEG-TS video)"
+  bundles:
+    kind: names
+    patterns: yes
+    endings: [".ts", ".mts", ".tsx", ".js", ".mjs", ".jsx", ".cts", ".cjs"]
+    noTrailingStar: yes
+    template: ["*.bundle.ts", "*.bundle.mts", "*.bundle.js", "*.bundle.mjs"]
+    site: own
+    gives: transformExtraFiles
+    means: "File patterns always served as standalone bundles and never inlined into other bundles"
+  sourceMaps:
+    kind: onOff
+    template: on
+    site: own
+    means: "Embed inline source maps for browser developer tools"
+  minify:
+    kind: onOff
+    template: off
+    site: own
+    means: "Minify compiled JavaScript whitespace, comments, and syntax while preserving identifiers"
+  minifyIdentifiers:
+    kind: onOff
+    template: off
+    site: own
+    means: "Shorten local identifier names when minify is on (property names stay intact)"
+  external:
+    kind: paths
+    from: webRoot
+    most: 64
+    template: []
+    site: own
+    means: "Import paths left external in ?bundle output for the browser to fetch, e.g. [\"/js/shared/\"]"
+  cacheControl:
+    kind: headerValue
+    template: "no-cache"
+    site: safer
+    gives: transformCacheControl
+    affectsOutput: no
+    means: "Cache-Control header sent on compiled TypeScript responses"
+  atOnce:
+    kind: count
+    least: 1
+    most: 16
+    template: 2
+    required: yes
+    site: no
+    gives: jobConcurrency
+    means: "Maximum TypeScript files compiled concurrently across the server"
+  siteWaiting:
+    kind: count
+    least: 1
+    most: 1024
+    template: 512
+    site: lower
+    gives: transformSiteWaiting
+    means: "Maximum TypeScript files queued or compiling per site before returning HTTP 503"
+  maxFileSize:
+    kind: size
+    least: 1K
+    most: 64M
+    template: 4M
+    site: lower
+    gives: jobBufferSize
+    means: "Maximum TypeScript source file size accepted for on-demand compilation"
+  maxBuildTime:
+    kind: time
+    least: 1s
+    most: 10m
+    template: 10s
+    site: lower
+    gives: jobTimeout
+    means: "Maximum compile time per TypeScript request before stopping the site's compiler"
+  maxCacheSize:
+    kind: size
+    least: 1M
+    most: 64G
+    template: 64M
+    site: lower
+    gives: transformCacheSize
+    means: "Maximum cached compiled TypeScript output per site before evicting the oldest files"
+  maxOutputRatio:
+    kind: count
+    least: 1
+    most: 10000
+    template: 32
+    site: lower
+    gives: transformMaxOutputRatio
+    means: "Maximum ratio of compiled output size to source size (plus 64 KB) before rejecting the build"
+  compilerMemory:
+    kind: size
+    least: 64M
+    most: 64G
+    template: 1G
+    site: no
+    gives: jobMemory
+    means: "Memory limit for each site's TypeScript compiler process"
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/typescript-0.157.0-4/typescript-0.157.0-4-linux-x64.zip, sha256: f93ede260e84c995292764fee097e6e5b13d2cf121ed2c32fe25117114e8b5b5, size: 6071287, whole: on}
+  windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/typescript-0.157.0-4/typescript-0.157.0-4-windows-x64.zip, sha256: 52269eb947171cd3ed29075425dcfe512963ba11aefb479d0a9e1b7d1752339c, size: 5697308, whole: on}
