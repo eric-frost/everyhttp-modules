@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-18T07:13:33Z",
+  "made": "2026-12-18T08:22:00Z",
   "modules": [
     {
       "name": "admin",
@@ -227,6 +227,18 @@
       "systems": {
         "linux-x64": {
           "size": 1016431
+        }
+      },
+      "parts": []
+    },
+    {
+      "name": "app-catalog",
+      "version": "1.0.3",
+      "summary": "Application template catalog and installer planner for provisioning new sites.",
+      "folder": "packages/app-catalog/1.0.3/",
+      "systems": {
+        "linux-x64": {
+          "size": 1017149
         }
       },
       "parts": []

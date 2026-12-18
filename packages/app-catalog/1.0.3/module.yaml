@@ -1,0 +1,66 @@
+manifest: 1
+name: app-catalog
+displayName: App Catalog
+version: 1.0.3
+summary: "Application template catalog and installer planner for provisioning new sites."
+licence: Apache-2.0
+planner:
+  program: everyhttp-apps
+  data: catalog
+  scriptOpenTag: "<?php"
+  escapeModes: {phpSingle: scriptSingle}
+  dotenvDialects: [phpdotenv-5]
+settings:
+  catalogs:
+    kind: sources
+    sourceWords: [official]
+    sourceKeys: [local]
+    template: [{local: apps}, official]
+    site: no
+    means: "App catalog sources searched in order"
+  catalogIndexSize: {kind: size, template: 1M, least: 1K, most: 8M, leftOut: template, site: no,
+    means: "Maximum size of a catalog index file"}
+  templateFileSize: {kind: size, template: 1M, least: 1K, most: 8M, leftOut: template, site: no,
+    means: "Maximum size of a single file read from an app template"}
+  templateClosureSize: {kind: size, template: 8M, least: 1K, most: 32M, leftOut: template, site: no,
+    means: "Maximum combined size of files read to resolve an app template"}
+  setupTime: {kind: time, template: 30m, least: 1s, most: 1d, site: no,
+    means: "Maximum timeout for an app setup step"}
+  jobTime: {kind: time, template: 1h, least: 10s, most: 1d, site: no,
+    means: "Most time one app job may take, all its steps together"}
+  stepOutput: {kind: size, template: 1M, least: 1K, most: 32M, leftOut: template, site: no,
+    means: "Maximum captured output per app setup step"}
+  plannerTimeout: {kind: time, template: 15s, least: 1s, most: 5m, site: no,
+    means: "Timeout for a catalog planner request"}
+  cacheFolders: {kind: names, template: [], site: no,
+    means: "Cache directories for unpacked app trees (one per filesystem for reflinks)"}
+  cacheMaxTrees: {kind: count, template: 128, least: 1, most: 1024, leftOut: template, site: no,
+    means: "Maximum cached app trees retained on disk"}
+  cacheMaxSize: {kind: size, template: 4G, least: 1M, most: 1T, leftOut: template, site: no,
+    means: "Maximum total disk space used by cached app trees"}
+  cacheMaxFiles: {kind: count, template: 500000, least: 100, most: 10000000, leftOut: template, site: no,
+    means: "Maximum total files across all cached app trees"}
+  cacheKeep: {kind: time, template: 90d, least: 1m, most: 365d, site: no,
+    means: "Retention period for unused cached app trees before pruning"}
+  unpackTime: {kind: time, template: 10m, least: 5s, most: 2h, site: no,
+    means: "Maximum time allowed to unpack and validate an app archive"}
+  replacedFolders: {kind: names, template: [], site: no,
+    means: "Directories for replaced app trees kept for rollback (one per filesystem)"}
+  replacedMaxPerSite: {kind: count, template: 1, least: 0, most: 16, leftOut: template, site: no,
+    means: "Maximum replaced app folders retained per site for rollback"}
+  replacedKeep: {kind: time, template: 7d, least: 1m, most: 90d, site: no,
+    means: "Retention period for replaced app folders before deletion"}
+  resultKeep: {kind: time, template: 24h, least: 1m, most: 30d, site: no,
+    means: "Retention period for completed app install job results in the state database"}
+  fetchTime: {kind: time, template: 10m, least: 5s, most: 2h, site: no,
+    means: "Maximum time allowed to download an app archive; one that gets nothing for 30 s ends sooner"}
+  fetchesAtOnce: {kind: count, template: 2, least: 1, most: 16, leftOut: template, site: no,
+    means: "Maximum concurrent app archive downloads"}
+  fetchPorts: {kind: names, template: ["443"], site: no,
+    means: "Destination TCP ports permitted for app archive downloads"}
+  fetchDeny: {kind: names, template: [], site: no,
+    means: "Public CIDR ranges downloads may not reach.  With no server running a download reaches attached subnets and VPN or tunnel routes: list them here"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/app-catalog-1.0.3/app-catalog-1.0.3-linux-x64.zip, sha256: 9feb68f96ac403e28d7be03d0b20d0f2ddcdbbfe51399a636c3ae809723f9f7a, size: 1017149, whole: on}
