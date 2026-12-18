@@ -1,0 +1,283 @@
+# Pictures at other sizes, shapes and formats as an EveryHTTP module: the file `everyhttp install images` reads,
+# through the modules market.
+#
+# The server's transform core starts the module's helper (`everyhttp-img`, helper/: Rust decoders, mozjpeg, libwebp,
+# libaom and dav1d, intel_tex_2 and astcenc) for each picture a site's address asks to be made from one of its files
+# (/img/photo.jpg?w=320&f=webp), keeps the result in the site's cache folder and sends it like any file after that
+# (docs/images.md, docs/modules.md "Modules that transform files").  The core rounds plain sizes and qualities to the
+# site's lists, checks signed addresses with the site's key and holds each visitor's network to an hourly allowance of
+# new pictures; the helper reads the rest of the address, in the order the image.php it replaces reads it.  The helper
+# is a static program for Linux x86_64 on glibc 2.28, built by build-container.sh into the store's images-1.2.0+2 and
+# checked by check.sh; scripts/publish-market.py zips it into the market and writes its `download:` block, with
+# `whole: on`, into the market copy.  Add ktx2 to formats to enable textures.
+manifest: 1
+name: images
+# Its name in the server's messages, its status and the admin; the name above is the one commands type.
+displayName: Images
+version: 1.2.0+2
+summary: "Makes a site's pictures at other sizes, shapes and formats on request, with signed addresses for the rest."
+# The helper is Apache-2.0; the libraries linked into it are under their own licences (THIRD_PARTY_LICENSES).
+licence: "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND IJG AND Zlib AND MIT AND LicenseRef-AOM-Patent-License-1.0 AND LGPL-2.1-or-later AND MPL-2.0 AND GPL-3.0-or-later WITH GCC-exception-3.1"
+
+fileTransform:
+  program: everyhttp-img
+  protocolVersion: 1
+  # The helper's first words on the wire (`everyhttp-img --version` says them, then its libraries).  A new build of it
+  # keeps the pictures already made (the plan keys them before anything is decoded, `readsBeforePlanOnly`): raising
+  # cacheGeneration is what makes each site's pictures again.
+  helperBanner: "everyhttp-img 1.2.0+2"
+  cacheSubdir: images
+  cacheGeneration: 1
+  activation:
+    # The pictures the helper reads, and the three a texture alone may be made from.  An SVG is never the module's:
+    # it is sent as it is, whatever its address asks.
+    queryPatterns: ["*.jpg", "*.jpeg", "*.jfif", "*.png", "*.gif", "*.webp", "*.avif", "*.psd", "*.psb", "*.kra",
+      "*.tga", "*.bmp", "*.hdr", "*.tif", "*.tiff"]
+    # An address is the module's when it names an edit (as the image.php rewrite rule routes them: q, mode, upscale
+    # and fail alone change nothing) or a texture's word.
+    queryTrigger:
+      mode: anyOfKeys
+      keys: [w, h, s, f, format, crop, rotate, brightness, contrast, flipH, flipV, r, g, b, a, channel, space, normal,
+        encode, depth, wrap, gpu, mips, levels, quality]
+    query:
+      maxBytes: 30720
+      onOversize: passThrough
+      # The words the helper reads, in the order they came: the edits, their modifiers, a texture's words, and the
+      # four it stands back for (the picture file as it is).  `sig` is the core's alone (signature, below).
+      allowKeys: [w, h, s, f, format, crop, rotate, brightness, contrast, flipH, flipV, r, g, b, a, channel, space,
+        normal, encode, depth, wrap, gpu, mips, levels, quality, q, mode, upscale, fail, overlay, text, time, url]
+      # Each means the file as it is whatever its value, so one state is right.
+      flagKeys: [overlay, text, time, url]
+      # A flip is a flip whatever its value, and two are two.
+      valuelessKeys: [flipH, flipV]
+      unknownKeys: ignore
+      decodeMode: cgi
+      # Plain sizes and qualities round up to the site's lists before anything is looked up, so a visitor can't make
+      # a new picture with each width; anything else (a mode, a box, a turn, a texture, a signed address) the helper
+      # rounds by its own rules.
+      canonicalize:
+        onlyWhenKeysWithin: [w, h, q, f, format, upscale, flipH, flipV, fail]
+        unlessValues: {f: [ktx2], format: [ktx2]}
+        unlessPatterns: ["*.hdr", "*.tif", "*.tiff"]
+        onceKeys: [w, h, q]
+        roundUpKeys:
+          - {key: w, fromSetting: sizes, kind: length, lenient: leadingDigits, most: 16384}
+          - {key: h, fromSetting: sizes, kind: length, lenient: leadingDigits, most: 16384}
+          - {key: q, fromSetting: qualities, kind: count, lenient: leadingDigits, most: 100}
+    # An address signed with the site's key (`key`, below) is taken as asked; unsigned, crop, brightness and contrast
+    # are refused before the helper is asked (a free rotate, a second resize and a box of an unlisted shape by the
+    # helper).  docs/images.md has the message and an example that signs it.
+    signature:
+      key: sig
+      secret: key
+      prefix: "everyhttp-images-v1"
+      unsignedKeys: []
+      signedOnlyKeys: [crop, brightness, contrast]
+      unsignedRefusal: "sign this address to use crop, rotate, brightness or contrast"
+    # f=auto, or a format the site's formats leave out, is AVIF or WebP as the browser's Accept takes them.  Every
+    # answer says `Vary: Accept`.
+    varyAccept:
+      - {token: avif, mime: image/avif}
+      - {token: webp, mime: image/webp}
+    # A picture that can't be made (fail=error) says why only to the machine itself; others get a plain sentence.
+    varyLoopbackErrors: true
+  outputs:
+    # In the order the helper numbers them.  image/ktx2 is a texture's.
+    mimeAllowlist: [image/webp, image/avif, image/jpeg, image/png, image/gif, image/ktx2]
+    magicChecks:
+      image/webp: [{offset: 0, hex: "52494646"}, {offset: 8, hex: "57454250"}]
+      image/avif: [{offset: 0, hex: "000000"}, {offset: 4, hex: "6674797061766966"}]
+      image/jpeg: [{offset: 0, hex: "ffd8ff"}]
+      image/png: [{offset: 0, hex: "89504e470d0a1a0a"}]
+      image/gif: [{offset: 0, hex: "47494638"}]
+      image/ktx2: [{offset: 0, hex: "ab4b5458203230bb0d0a1a0a"}]
+    nosniff: true
+    compressible: false
+    # The same picture from the same file and address, every time: a strong ETag of its key.
+    deterministicOutput: yes
+    streaming: chunks
+    # A refusal is one plain line: 400 for a value image.php refuses, 403 for what needs a signature, 422 for a
+    # picture that can't be made under fail=error.
+    errorMime: "text/plain; charset=utf-8"
+    errorStatusAllowlist: [400, 403, 422]
+    # A picture that can't be made just now (the queue's wait, a site short of memory, or past maxTime) is the
+    # original, not kept.
+    onTransientFailure: originalNoStore
+    # Past maxPixels, maxMemory, output size, or for a file it can't read, non-strict requests send the original
+    # (fail=original, the default).
+    limitFallback: original
+  invalidation:
+    # The picture, and for a texture the maps of the same folder it was made from.
+    mode: watchedDeps
+    configFiles: []
+    maxDeps: 8
+    maxWatchDirs: 8
+  helper:
+    # One picture, one process, gone after, at the lowest CPU priority, in the site's own memory and CPU.
+    processModel: oneShot
+    startTimeout: 10s
+    concurrency: siteCores
+    # Pictures on one lane, textures (long, many-threaded) on the other, so a texture never takes a picture's last turn.
+    lanes: 2
+    priority: idle
+    # The plan's memory, from the picture's header, is admitted against the site's room before the helper decodes.
+    probeAdmission: true
+    readsBeforePlanOnly: yes
+    baseMemory: 16M
+    rlimitDataMargin: 64M
+    maxOutputBytes: 64M
+    maxArtifactCacheShare: 25
+    # A texture's other maps, by name, from its own folder, each judged as a request for it would be.
+    brokerCapabilities: [readSiteFile]
+    brokerScope: sameFolder
+    brokerFiles: 4
+    brokerBytes: 8G
+    # Fixed, not settings (docs/constants.md): a request waits as long as the server's queue lets it, a helper with
+    # nothing to do ends at once, a site's waiting pictures are bounded by the queue alone, twice the machine's cores
+    # are made at once, and a picture's file is read whole whatever its size.
+    wait: queue
+    idle: 5s
+    siteWaiting: none
+    atOnce: 2xCores
+    inputBytes: none
+    # The site's key is the core's: the helper never sees it.
+    siteSecrets: []
+  cache:
+    binding: sourceIdentity
+    # New pictures first in a probation part; a second network asking for one keeps it (docs/images.md).
+    eviction: segmentedLru
+    maxAliasEntries: 4096
+    # Past a network's hourly allowance (newPerHour), a picture that can stand in for the one asked: the nearest
+    # already made of the same file, by size and type, privately for a minute.  An address no picture may stand in
+    # for (a texture, fail=error, a .hdr or a TIFF) is a 503; an unsigned one the helper would refuse is refused.
+    rateLimitFallback:
+      mode: nearestByTuple
+      tuple:
+        width: w
+        height: h
+        box: s
+        onlyWhenKeysWithin: [w, h, s, q, f, format, mode, upscale, rotate, fail]
+        onceKeys: [w, h, s, f, format, mode, upscale, rotate]
+        defaultValues: {mode: [contain], upscale: ["0", "false"], rotate: ["0"]}
+        formatKeys: [f, format]
+        formatValues: {avif: image/avif, webp: image/webp, jpg: image/jpeg, jpeg: image/jpeg, png: image/png,
+          gif: image/gif}
+        autoValues: [auto]
+        anyBrowserTypes: [image/jpeg, image/png, image/gif]
+      refuseValuesUnless: {rotate: ["0", "90", "180", "270", "360", "-90", "-180", "-270"]}
+      refuseWhenEmpty: {setting: sizes, refusal: "this site converts only signed addresses"}
+      untupled: retry503
+      strictKeys: [r, g, b, a, channel, space, normal, encode, depth, wrap, gpu, mips, levels, quality]
+      strictValues: {f: [ktx2], format: [ktx2], fail: [error]}
+      strictPatterns: ["*.hdr", "*.tif", "*.tiff"]
+      emptyFallback: originalPrivate60s
+
+# A site may turn conversions off, list fewer sizes, qualities and formats, and lower the limits; it may turn them on
+# only where everyhttp.yaml allows it (`convert: {default: off, upTo: on}`).  The key is the site's own, kept in the
+# server's secret store, never in a settings file.
+settings:
+  convert:
+    kind: onOff
+    template: off
+    site: safer
+    gives: transformEnable
+    means: "Make pictures at the sizes, shapes and formats their addresses ask"
+  sizes:
+    kind: dimensions
+    template: [160, 320, 480, 640, 960, 1280, 1920, 2560, "1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"]
+    site: fewer
+    means: "Lengths, boxes and shapes an unsigned address rounds up to ([] for signed addresses alone)"
+  qualities:
+    kind: counts
+    least: 0
+    most: 100
+    template: [50, 65, 80, 90]
+    site: fewer
+    means: "Qualities an unsigned q rounds up to"
+  formats:
+    kind: choices
+    values: [avif, webp, jpg, png, gif, ktx2]
+    template: [avif, webp, jpg, png, gif]
+    site: fewer
+    means: "Formats pictures are made in"
+  maxPixels:
+    kind: count
+    least: 1
+    most: 250000000
+    template: 250000000
+    site: lower
+    affectsOutput: no
+    means: "Most pixels a picture may have, read or made, before the original is sent instead"
+  maxTime:
+    kind: time
+    least: 1s
+    most: 10m
+    template: 60s
+    site: lower
+    gives: jobTimeout
+    means: "Longest one picture may take to make before sending the original (or 503 with fail=error)"
+  maxMemory:
+    kind: share
+    of: memory
+    atLeast: 16M
+    template: 25%
+    site: lower
+    gives: jobMemory
+    means: "Memory all of a site's pictures being made may use together (a share of the site's, or a size)"
+  cacheSize:
+    kind: share
+    of: disk
+    atLeast: 64M
+    atMost: 256M
+    template: 10%
+    site: lower
+    gives: transformCacheSize
+    means: "Most disk a site's made pictures take before the least used are dropped"
+  newPerHour:
+    kind: count
+    least: 1
+    most: 3600000
+    template: 5000
+    site: lower
+    gives: transformNewPerHour
+    means: "New pictures one visitor's network may have made an hour before it gets the nearest one already made"
+  key:
+    kind: secret
+    means: "Signs picture addresses.  A new key stops every address signed with the old one."
+    generate: 32
+    settable: yes
+    revealable: yes
+    given: value
+    env: EVERYHTTP_IMAGES_KEY
+    example:
+      language: php
+      text: |
+        <?php
+        // Signs a picture's address for the images module.  $path is the
+        // decoded URL path; $params the module's parameters as a list of
+        // [name, value] pairs in order, so a step may repeat.  Anything
+        // else, such as a cache buster, goes in $extra and isn't signed.
+        function signedImageUrl(string $path, array $params,
+                array $extra = []): string {
+            $enc = fn(string $s) => rawurlencode($s);
+            $path = implode('/', array_map($enc, explode('/', $path)));
+            $pair = fn(array $p) => $enc($p[0]) . '=' . $enc((string) $p[1]);
+            $query = implode('&', array_map($pair, $params));
+            $more = implode('&', array_map($pair, $extra));
+            $key = getenv('EVERYHTTP_IMAGES_KEY');
+            if ($key !== false && $key !== '') {
+                $mac = hash_hmac('sha256',
+                    "everyhttp-images-v1\n$path\n$query", $key, true);
+                $sig = rtrim(strtr(base64_encode(substr($mac, 0, 16)),
+                    '+/', '-_'), '=');
+                $more = $more === '' ? "sig=$sig" : "$more&sig=$sig";
+            }
+            $all = implode('&', array_filter([$query, $more], 'strlen'));
+            return $all === '' ? $path : "$path?$all";
+        }
+        // signedImageUrl('/img/team photo.jpg', [['crop', '.1,.1,.8,.8'],
+        //     ['w', 200], ['brightness', 20], ['f', 'webp']], [['v', 3]])
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/images-1.2.0-2/images-1.2.0-2-linux-x64.zip, sha256: db6d9d4c709ebe8dfbaebaf16a8000d4b0e55cb3dac13fb7ba3985d67b283ad3, size: 7425249, whole: on}

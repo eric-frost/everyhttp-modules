@@ -1,0 +1,246 @@
+# Markdown pages as an EveryHTTP module: the file `everyhttp install markdown` reads, through the modules market.
+#
+# The server's transform core starts the module's helper (`everyhttp-md`, helper/: comrak for parsing, syntect with
+# two-face's syntax definitions for highlighting) for each Markdown file a site has made into a page, and keeps the
+# page until the file, a layout, an include or a rule file it read, or one of the settings below changes
+# (docs/markdown.md, docs/modules.md "Modules that transform files").  The helper is a static musl program for Linux
+# x86_64, built by build-container.sh into the store's markdown-0.3.0 and checked by check.sh;
+# scripts/publish-market.py zips it into the market and writes its `download:` block, with `whole: on`, into the
+# market's copy of this file, so this source manifest names none.
+manifest: 1
+name: markdown
+# Its name in the server's messages, its status and the admin; the name above is the one commands type.
+displayName: Markdown
+version: 0.3.0
+summary: "Serves Markdown files as web pages, with front matter, variables, layouts and highlighted code."
+licence: MIT
+
+fileTransform:
+  program: everyhttp-md
+  protocolVersion: 1
+  # The helper's first words (`everyhttp-md --version`); part of every page's key, so a new build of it makes each
+  # site's pages again.
+  helperBanner: "everyhttp-md 0.3.0 comrak 1.4.0"
+  cacheSubdir: markdown
+  cacheGeneration: 1
+  activation:
+    # The names `files` lists are always made into pages, within the folders `folders` lists.
+    alwaysSetting: files
+    foldersSetting: folders
+    # With cleanUrls on, /docs/setup is docs/setup.md and /docs/ is docs/index.md (after the site's own index names),
+    # each only within `folders`.
+    implied:
+      setting: cleanUrls
+      endings: [".md"]
+      indexNames: ["index.md"]
+    query:
+      maxBytes: 2048
+      onOversize: passThrough
+      allowKeys: [raw]
+      # ?raw is the Markdown file itself (while rawSource is on), and ?raw=0 or ?raw=false the page, whatever the case.
+      flagKeys: [raw]
+      flagOffValues: ["0", "false", "off", "no"]
+      unknownKeys: ignore
+      decodeMode: cgi
+    # A request that prefers text/markdown to text/html is the Markdown file itself (while rawSource is on); a
+    # browser's Accept, or */*, is the page.  Every answer says `Vary: Accept`.
+    varyAccept:
+      - token: markdown
+        mime: text/markdown
+        over: text/html
+    # A page that can't be made names the file, the line and the reason only for a request from the machine itself.
+    varyLoopbackErrors: true
+  outputs:
+    mimeAllowlist: ["text/html; charset=utf-8"]
+    nosniff: true
+    deterministicOutput: false
+    streaming: none
+    # A page that can't be made is the site's error, never a 200 a cache might keep.
+    errorStatusAllowlist: [500]
+    onTransientFailure: error503
+    # The answer the machine itself gets when the server stops a page (maxRenderTime, its output's size, a helper
+    # of another release); everyone else gets a plain 503, 502 or 500.
+    failureBody:
+      type: "text/html; charset=utf-8"
+      escape: html
+      template: |
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <title>Page not ready</title>
+        </head>
+        <body>
+        <p>This page could not be made: {reason}</p>
+        </body>
+        </html>
+  invalidation:
+    # The page, and every layout, include and rule file it read: an edited one makes the pages that read it again.
+    mode: watchedDeps
+    configFiles: []
+    maxDeps: 64
+    maxWatchDirs: 16
+  helper:
+    # One page, one process, gone after.
+    processModel: oneShot
+    startTimeout: 10s
+    concurrency: siteCores
+    lanes: 1
+    priority: normal
+    probeAdmission: false
+    baseMemory: 16M
+    rlimitDataMargin: 64M
+    maxOutputBytes: 32M
+    brokerCapabilities: [statSiteFile, readSiteFile]
+    brokerScope: webRoot
+    # Fixed, not settings (docs/constants.md): the longest a request waits for its page before 503, how long a helper
+    # with nothing to do stays (a one-shot helper never waits for another page), and the most layouts and includes
+    # one page reads, in files and bytes.
+    wait: 10s
+    idle: 5s
+    brokerFiles: 64
+    brokerBytes: 8M
+  cache:
+    # The page's file by its identity and modification time: the helper reads it, inside the site's own limits.
+    binding: sourceIdentity
+    eviction: lru
+    maxAliasEntries: 4096
+
+# A site may set html, layout, layouts, variables and rules as it likes (site: own; an operator caps one with
+# `{default: X, upTo: Y}`), and the others only toward the server's side of them.
+settings:
+  mode:
+    kind: onOff
+    template: off
+    site: safer
+    gives: transformEnable
+    means: "Serve Markdown files as web pages (off sends them as they are, as text/markdown)"
+  files:
+    kind: names
+    patterns: yes
+    endings: [".md", ".markdown"]
+    template: ["*.md", "*.markdown"]
+    site: fewer
+    gives: transformFiles
+    means: "File patterns served as pages"
+  folders:
+    kind: paths
+    from: webRoot
+    root: yes
+    most: 64
+    template: ["/"]
+    site: fewer
+    gives: transformFolders
+    means: "Folders whose Markdown files are served as pages (/ for every folder)"
+  cleanUrls:
+    kind: onOff
+    template: on
+    site: safer
+    gives: transformImplied
+    means: "Answer /page with page.md and a folder with its index.md, and write links to pages that way"
+  rawSource:
+    kind: onOff
+    template: on
+    site: safer
+    means: "Send the Markdown file itself for ?raw and for requests that prefer text/markdown"
+  html:
+    kind: choice
+    values: [escape, allow]
+    template: escape
+    site: own
+    means: "HTML written in a Markdown file: escape shows it as text, allow passes it through"
+  layouts:
+    kind: paths
+    from: webRoot
+    most: 1
+    template: ["/_layouts"]
+    site: own
+    means: "The folder holding the site's layouts and includes"
+  layout:
+    kind: names
+    most: 1
+    template: []
+    site: own
+    means: "The layout of a page that names none ([] for the built-in default, [none] for bare HTML)"
+  variables:
+    kind: texts
+    most: 64
+    template: {}
+    site: own
+    means: "Values for {{ name }} on every page, e.g. {brand: Acme}"
+  rules:
+    kind: paths
+    from: webRoot
+    most: 8
+    template: []
+    site: own
+    means: "Declarative rule files applied to every page"
+  cacheControl:
+    kind: headerValue
+    template: "no-cache"
+    site: safer
+    gives: transformCacheControl
+    affectsOutput: no
+    means: "Cache-Control header sent on pages"
+  cacheSize:
+    kind: share
+    of: disk
+    atLeast: 16M
+    atMost: 1G
+    template: 5%
+    site: lower
+    gives: transformCacheSize
+    means: "Most disk a site's made pages take before the least recently used are dropped"
+  atOnce:
+    kind: count
+    least: 1
+    most: 64
+    template: 4
+    required: yes
+    site: no
+    gives: jobConcurrency
+    means: "Most pages made at once across the server"
+  siteWaiting:
+    kind: count
+    least: 1
+    most: 1024
+    template: 256
+    site: lower
+    gives: transformSiteWaiting
+    means: "Most pages of one site waiting to be made before answering 503"
+  maxFileSize:
+    kind: size
+    least: 1K
+    most: 16M
+    template: 1M
+    site: lower
+    gives: jobBufferSize
+    means: "Largest Markdown file made into a page"
+  maxRenderTime:
+    kind: time
+    least: 1s
+    most: 60s
+    template: 5s
+    site: lower
+    gives: jobTimeout
+    means: "Longest one page may take to make before the server stops it"
+  renderMemory:
+    kind: size
+    least: 32M
+    most: 1G
+    template: 64M
+    site: lower
+    gives: jobMemory
+    means: "Memory for making one page"
+  maxOutputRatio:
+    kind: count
+    least: 1
+    most: 1000
+    template: 64
+    site: lower
+    gives: transformMaxOutputRatio
+    means: "Most bytes of page per byte of Markdown, layouts and includes read (plus 64 KB)"
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/markdown-0.3.0/markdown-0.3.0-linux-x64.zip, sha256: 70e738227b56784423a882065cb796ce1883ed88dfc57893c87e4dc55183c7bb, size: 2492668, whole: on}

@@ -1,6 +1,6 @@
 {
   "market": 1,
-  "made": "2026-12-14T05:47:22Z",
+  "made": "2026-12-18T05:19:04Z",
   "modules": [
     {
       "name": "admin",
@@ -150,6 +150,27 @@
       "parts": []
     },
     {
+      "name": "admin",
+      "version": "0.1.10",
+      "summary": "Web Admin interface for managing server settings, sites, accounts, logs, and modules.",
+      "folder": "packages/admin/0.1.10/",
+      "systems": {
+        "linux-arm64": {
+          "size": 4324498
+        },
+        "linux-x64": {
+          "size": 4324498
+        },
+        "macos-arm64": {
+          "size": 4324498
+        },
+        "windows-x64": {
+          "size": 4324498
+        }
+      },
+      "parts": []
+    },
+    {
       "name": "antimalware",
       "version": "0.1.0",
       "summary": "Passive malware and webshell scanner for hosted sites.",
@@ -187,6 +208,18 @@
       "parts": []
     },
     {
+      "name": "app-catalog",
+      "version": "1.0.1",
+      "summary": "Application template catalog and installer planner for provisioning new sites.",
+      "folder": "packages/app-catalog/1.0.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 1016428
+        }
+      },
+      "parts": []
+    },
+    {
       "name": "backups",
       "version": "0.1.0",
       "summary": "Encrypted, deduplicated backups of sites and the server's own records.",
@@ -207,6 +240,19 @@
       "systems": {
         "linux-x64": {
           "size": 2231729
+        }
+      },
+      "parts": [],
+      "service": true
+    },
+    {
+      "name": "backups",
+      "version": "0.1.2",
+      "summary": "Encrypted, deduplicated backups for hosted sites and server state.",
+      "folder": "packages/backups/0.1.2/",
+      "systems": {
+        "linux-x64": {
+          "size": 2240820
         }
       },
       "parts": [],
@@ -239,6 +285,20 @@
       "systems": {
         "linux-x64": {
           "size": 6987665
+        }
+      },
+      "parts": [],
+      "service": true,
+      "listens": true
+    },
+    {
+      "name": "dns",
+      "version": "3.6.2+2",
+      "summary": "Authoritative DNS hosting powered by Knot DNS 3.6.2 with DNSSEC and ACME DNS-01 support.",
+      "folder": "packages/dns/3.6.2+2/",
+      "systems": {
+        "linux-x64": {
+          "size": 6995021
         }
       },
       "parts": [],
@@ -286,6 +346,39 @@
       "listens": true
     },
     {
+      "name": "email",
+      "version": "1.2.1+7",
+      "summary": "Multi-site email hosting powered by Stalwart 1.2.1 with per-site domains, mailboxes, quotas, and outbound limits.",
+      "folder": "packages/email/1.2.1+7/",
+      "systems": {
+        "linux-x64": {
+          "size": 73714408
+        }
+      },
+      "parts": [],
+      "listen": [
+        ":25",
+        ":465",
+        ":587",
+        ":993"
+      ],
+      "service": true,
+      "listens": true,
+      "manifest": 2
+    },
+    {
+      "name": "images",
+      "version": "1.2.0+2",
+      "summary": "Makes a site's pictures at other sizes, shapes and formats on request, with signed addresses for the rest.",
+      "folder": "packages/images/1.2.0+2/",
+      "systems": {
+        "linux-x64": {
+          "size": 7425249
+        }
+      },
+      "parts": []
+    },
+    {
       "name": "mariadb",
       "version": "11.8.6+1",
       "summary": "MariaDB 11.8 LTS databases per site, isolated by PROXY v2 address and confined import/export tools.",
@@ -297,6 +390,18 @@
       },
       "parts": [],
       "service": true
+    },
+    {
+      "name": "markdown",
+      "version": "0.3.0",
+      "summary": "Serves Markdown files as web pages, with front matter, variables, layouts and highlighted code.",
+      "folder": "packages/markdown/0.3.0/",
+      "systems": {
+        "linux-x64": {
+          "size": 2492668
+        }
+      },
+      "parts": []
     },
     {
       "name": "oxc",
@@ -1186,6 +1291,19 @@
       "service": true
     },
     {
+      "name": "postgres",
+      "version": "19.0+2",
+      "summary": "PostgreSQL database server with per-site isolation and connection pooling.",
+      "folder": "packages/postgres/19.0+2/",
+      "systems": {
+        "linux-x64": {
+          "size": 24039679
+        }
+      },
+      "parts": [],
+      "service": true
+    },
+    {
       "name": "ssh",
       "version": "0.1.1",
       "summary": "SFTP and a shell in each site's sandbox for its owner and developers, signed in with their accounts.",
@@ -1193,6 +1311,23 @@
       "systems": {
         "linux-x64": {
           "size": 2423274
+        }
+      },
+      "parts": [],
+      "listen": [
+        ":2222"
+      ],
+      "service": true,
+      "listens": true
+    },
+    {
+      "name": "ssh",
+      "version": "0.2.1",
+      "summary": "SFTP and sandboxed shell access for site owners and developers using EveryHTTP accounts.",
+      "folder": "packages/ssh/0.2.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 2476253
         }
       },
       "parts": [],
@@ -1226,6 +1361,20 @@
       "systems": {
         "linux-x64": {
           "size": 406568
+        }
+      },
+      "parts": [],
+      "route": "accountSites",
+      "runtime": true
+    },
+    {
+      "name": "webdav",
+      "version": "1.0.1",
+      "summary": "WebDAV over HTTPS for mounting site files in Finder, Explorer, Dolphin, Cyberduck, or rclone.",
+      "folder": "packages/webdav/1.0.1/",
+      "systems": {
+        "linux-x64": {
+          "size": 444266
         }
       },
       "parts": [],
