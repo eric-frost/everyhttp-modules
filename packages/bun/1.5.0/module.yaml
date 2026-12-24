@@ -1,0 +1,103 @@
+# Bun as an EveryHTTP module: the file `everyhttp install bun` reads.
+#
+# A site whose entry names a .ts or .js file runs it on Bun, as its server or as a handler, as the entry says: one
+# long-running Bun per site, in the site's sandbox, which listens on the port in PORT.  This file holds everything
+# EveryHTTP knows about Bun.  None of it is in the server's own code.
+manifest: 1
+name: bun
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: Bun
+version: 1.5.0
+# A new series of Bun begins at each minor version (1.4, 1.5): what EVERYHTTP_MODULE_BUN says to a site's programs.
+series: minor
+summary: "Bun JavaScript and TypeScript runtime for executing site .ts and .js entry points."
+homepage: https://bun.com
+licence: MIT
+
+# Bun's own releases, each pinned by the SHA-256 Bun publishes for it (SHASUMS256.txt), with its size in bytes where a copy
+# was at hand to measure (install shows it, and fetches no more).  x64 is the baseline build, which runs on every x64
+# processor.  Each program is one file inside its zip.
+download:
+  linux-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.5.0/bun-linux-x64-baseline.zip
+    sha256: 95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d
+    size: 79855524
+    path: bun-linux-x64-baseline/bun
+  linux-arm64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.5.0/bun-linux-aarch64.zip
+    sha256: 24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
+    size: 76281633
+    path: bun-linux-aarch64/bun
+  macos-arm64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.5.0/bun-darwin-aarch64.zip
+    sha256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
+    size: 67869248
+    path: bun-darwin-aarch64/bun
+  windows-x64:
+    url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.5.0/bun-windows-x64-baseline.zip
+    sha256: b6f2774ac46a886adfc51882b1246fb2bc7ea54eda23de045877c09c65990238
+    size: 81664491
+    path: bun-windows-x64-baseline/bun.exe
+
+files:
+  # Run before the site's serve.ts.  Whatever a site asks of Bun.serve, its server listens on loopback at the port in PORT
+  # (which the sandbox makes the server's socket on Linux and Windows), or on macOS at the socket EVERYHTTP_APP_SOCKET
+  # names, so a plain `Bun.serve({fetch})`, `export default {fetch}` and node:http all work unchanged; a server that names
+  # another port is left alone, and the sandbox refuses it with a line in the site's log.  Where the sandbox gives the
+  # site only a proxy socket, fetch goes through it.
+  everyhttp-preload.ts: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/bun-1.5.0/everyhttp-preload.ts, sha256: 0fa31bfe4507ef9b52fb0fc2d7b1272be28e51e9a54add050909293b663df59c, size: 23644}
+
+  # The program a site's Bun runs when its handler files (.server.ts) are all it runs: the preload sends each
+  # handler's requests to its file, and this answers anything else, which the server never sends it.
+  everyhttp-handlers.ts: |
+    Bun.serve({ fetch() { return new Response('No handler is named here.\n', { status: 404 }); } });
+
+# Bun's own settings, the keys of its entry in everyhttp.yaml's modules map besides the server's own; everyhttp install
+# bun writes each at its template value.
+settings:
+  watch:
+    kind: onOff
+    template: on
+    site: safer
+    means: "Automatically restart Bun when the entry script or an imported file changes (ignored on Windows)"
+    words: {on: [--watch]}
+    # Not passed on Windows, where Bun's watcher keeps the files it watches open and refuses saves and editors' safe
+    # writes (Eric: wait for Bun to fix it; look again at each Bun release this module moves to).
+    ignoredOn: [windows]
+  # Files at the top of a site's app folder that are Bun's programs, never sent to visitors whether or not the site
+  # runs them (someone may have put one there expecting it to run).  A site may add names; [] holds none.
+  programFiles:
+    kind: names
+    most: 8
+    template: [serve.ts]
+    site: more
+    protects: programFiles
+    means: "Top-level app files reserved as Bun server scripts and never served directly over HTTP"
+
+runtime:
+  # What one awake site holds, which the server reserves for a start until the site has a history of its own: a
+  # guess until it is measured (Bun's own program, about 40 MB, and an app's memory).
+  awakeMemory: 64M
+  model: appServer
+  protocol: http
+  program: bun
+  # {setting:watch} first: --watch when the site's watch is on.
+  args: ["{setting:watch}", "--preload", "{runtime}/everyhttp-preload.ts", "{entry}"]
+  env:
+    - "PORT={port}"
+    - "HOME={folder:home}"
+    - "BUN_INSTALL_CACHE_DIR={folder:temp}/bun-install-cache"
+  entryEndings: [.ts, .js]        # what a site's entry may name for Bun, which runs it as its server or as a handler
+  entryRuns: [server, handler]    # so the entry says which: run: server or run: handler
+  handlerEndings: [.server.ts, .server.tsx, .server.jsx] # a file the URL names that runs in the site's Bun: export
+                                  # default a fetch-style function (in TypeScript, with JSX or not, or JSX alone)
+  handlerProgram: everyhttp-handlers.ts # what runs them, and a handler entry, when the site's entry isn't Bun's server
+  dataFolders: [temp, home]
+  # Any answer counts; a site's own 404 is fine.  The path is one an application won't take for one of its own.
+  healthPath: /.everyhttp-health
+  stopSignal: 15
+  stopRequest: on                 # on Windows, which has no signals: a request to healthPath with X-EveryHTTP-Stop
+  abortRequest: on                # a visitor left before the answer began: X-EveryHTTP-Abort aborts req.signal, answered once the handler settles
+  # A cron job's `bun scripts/x.ts`.
+  jobProgram: bun
+  jobEnv: ["HOME={folder:home}", "BUN_INSTALL_CACHE_DIR={folder:temp}/bun-install-cache"]

@@ -1,0 +1,340 @@
+# Authoritative DNS service module for EveryHTTP.
+#
+# Runs Knot DNS 3.6.2 (`bin/knotd`) with pre-bound port-53 UDP+TCP sockets
+# handed over via LISTEN_FDS/LISTEN_PID beside the pure-D Apache-2.0 controller
+# (`bin/everyhttp-dns`) in one memory cgroup.  Linux only.
+# The number below is what holds the module to the servers that can run it: one from before `manifest: 4` refuses it.
+manifest: 4
+name: dns
+displayName: DNS
+version: 3.6.2+5
+summary: "Authoritative DNS hosting powered by Knot DNS 3.6.2 with DNSSEC and ACME DNS-01 support."
+licence: "GPL-2.0-or-later AND Apache-2.0 AND LGPL-2.1-or-later AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND OLDAP-2.8 AND BSD-3-Clause AND MIT AND MPL-2.0"
+service:
+  kind: dns
+  asks: serviceItems
+  # A zone is an item of its site, and one of the server's own a name the server holds.  Whose a domain is the name
+  # servers its parent names say, never who asked first, so a name waits for no proof here and keeps nobody out.
+  holds: {zone: {name: domain, item: "{name}@{site}", claim: proved, waits: 0, perSite: {setting: zonesPerSite, exempt: root}}}
+  settle: no
+  backupChannel: yes
+  provides: [dns01]
+  transport: udp+tcp
+  controlSocket: knot.sock
+  sealKey: yes
+  dynamicPeers: yes
+  compaction: {kind: lmdb, helper: bin/mdb_copy, envs: [confdb, journal, keys, catalog]}
+  daemonHelpers: [bin/keymgr]
+  daemonHelperArgs: {confFlag: "-C", confPath: data/confdb, subcommands: [import-pem, ds, dnskey, set, delete]}
+  programs:
+    daemon: {program: bin/everyhttp-dns, args: ["--daemon", "{runFolder}", "{stateFolder}", "{moduleFolder}"], sees: [data, tmp, run]}
+    controller: {program: bin/everyhttp-dns, args: ["--ipc", "{runFolder}", "{stateFolder}", "--module", "{moduleFolder}"], sees: [controller, tmp, run], noSockets: yes}
+  folders: [data, controller, tmp]
+  itemNames: {most: 253, letters: "a-z0-9.-", reserved: [localhost, invalid, local, example]}
+  loginNames: {most: 80, letters: "a-z0-9_"}
+  tools:
+    import: [bin/everyhttp-dns-restore, "{item}"]
+  backup:
+    dump: dnsZoneArchive
+    changeLog: dnsJournal
+    serverDump: dnsServer
+    serverFiles: [services/dns/controller/tsig.keys]
+    skipFolders: [data, tmp]
+  memory:
+    auto: {share: 3.12%, least: 128M, most: 4G}
+    parts:
+      base: 48M
+uses: [dns.ask, items, names.claim]
+offers: [acme.dns01]
+# What it can be asked: `everyhttp dns ...`, the web admin and MCP.  Each is answered in Operations.d.
+#
+# 1. A command about a zone needs no --site: the core finds the zone's site in its own records (siteFrom).
+# 2. A parameter whose wrong values the module explains best is text or a name here: a record's type, an address.
+# 3. answers: once is for an answer with a key's secret, which no journal of the core's keeps.
+ops:
+  zone.create:
+    kind: change
+    on: siteOrServer
+    role: owner
+    means: "Create an authoritative DNS zone for a site or the server"
+    facts: [accountToken]
+    params:
+      zone:         {kind: domain, cli: 1}
+      server:       {kind: onOff, role: root, means: "One of the server's own, which belongs to no site"}
+      dnssec:       {kind: choice, values: [on, off], means: "Whether it is signed; left out, the setting defaultDnssec says so"}
+      delegateFrom: {kind: domain, role: root, means: "The served zone above it that names it"}
+  zone.delete:
+    kind: destructive
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    fresh: always
+    means: "Delete an authoritative DNS zone"
+    confirm: "Delete the zone {zone} and all its records?"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1}
+  zone.pre-publish:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    means: "Start or cancel a 24-hour window in which a zone that waits for its registrar answers already"
+    facts: [accountToken]
+    params:
+      zone:   {kind: domain, cli: 1}
+      cancel: {kind: onOff, means: "End the window that is open"}
+      force:  {kind: onOff, role: root, means: "Whatever the zone's parent says"}
+  zone.list:
+    kind: read
+    on: siteOrMine
+    mine: together
+    role: developer
+    sitePlace: 1
+    means: "List authoritative DNS zones"
+    facts: [accountToken]
+  zone.attach-site:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    means: "Attach another site of the same owner to a zone"
+    facts: [accountToken]
+    params:
+      zone:       {kind: domain, cli: 1}
+      targetSite: {kind: site, cli: 2}
+  zone.detach-site:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    means: "Detach a site from a zone"
+    facts: [accountToken]
+    params:
+      zone:       {kind: domain, cli: 1}
+      targetSite: {kind: name, cli: 2, means: "The site, which may be gone"}
+  zone.follow-up: {kind: change, on: server, role: root,
+    means: "Check the zones that are due with their parents and move their DNSSEC keys on, as the server does every 15 seconds"}
+  zone.export:
+    kind: read
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    cli: [export]
+    means: "Export a zone as a BIND zone file"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, choicesFrom: zone.list}
+  zone.import:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    cli: [import]
+    means: "Import records from a BIND zone file into a zone"
+    facts: [accountToken]
+    params:
+      zone:     {kind: domain, cli: 1, choicesFrom: zone.list}
+      zonefile: {kind: file, cli: 2}
+      replace:  {kind: onOff, means: "Take out the zone's own records first"}
+  record.list:
+    kind: read
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    means: "List DNS records in a zone"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, choicesFrom: zone.list}
+  record.set:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    means: "Create or update a DNS record in a zone"
+    facts: [accountToken]
+    params:
+      zone:         {kind: domain, cli: 1, choicesFrom: zone.list}
+      owner:        {kind: name, cli: 2, means: "Its name in the zone, @ for the zone's own"}
+      type:         {kind: name, cli: 3}
+      value:        {kind: text, cli: 4}
+      ttl:          {kind: time, means: "How long resolvers may keep it"}
+      oldOwner:     {kind: name, means: "With oldType and oldValue: the record this one replaces"}
+      oldType:      {kind: name}
+      oldValue:     {kind: text}
+      overrideAuto: {kind: onOff, means: "Replace a record the server makes by itself"}
+  record.delete:
+    kind: destructive
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    means: "Delete a DNS record from a zone"
+    confirm: {sentence: "Delete the record {owner} {type} of {zone}?", unattended: yes}
+    facts: [accountToken]
+    params:
+      zone:  {kind: domain, cli: 1, choicesFrom: zone.list}
+      owner: {kind: name, cli: 2}
+      type:  {kind: name, cli: 3}
+      value: {kind: text, cli: 4, required: no}
+  record.reset:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    means: "Take back a change of a record the server makes itself"
+    facts: [accountToken]
+    params:
+      zone:  {kind: domain, cli: 1, choicesFrom: zone.list}
+      owner: {kind: name, cli: 2}
+      type:  {kind: name, cli: 3}
+  dnssec.enable:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    means: "Sign a zone with DNSSEC"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, choicesFrom: zone.list}
+  dnssec.disable:
+    kind: destructive
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    fresh: always
+    means: "Stop signing a zone with DNSSEC"
+    confirm: {sentence: "Stop signing {zone} with DNSSEC?", unattended: yes}
+    facts: [accountToken]
+    params:
+      zone:  {kind: domain, cli: 1, choicesFrom: zone.list}
+      force: {kind: onOff, role: root, means: "At once, whatever the zone's parent says"}
+  dnssec.status:
+    kind: read
+    on: siteOrServer
+    siteFrom: zone
+    role: developer
+    means: "Show the DNSSEC state of a zone"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, choicesFrom: zone.list}
+  dnssec.rollover:
+    kind: change
+    on: siteOrServer
+    siteFrom: zone
+    role: owner
+    means: "Change the key a zone is signed with"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, choicesFrom: zone.list}
+  dnssec.reimport: {kind: change, on: server, role: root, means: "Read the sealed DNSSEC keys again, in the background"}
+  check:
+    kind: read
+    on: siteOrMine
+    mine: together
+    siteFrom: zone
+    role: developer
+    means: "Check whether the parent zones delegate to this server"
+    facts: [accountToken]
+    params:
+      zone: {kind: domain, cli: 1, required: no, choicesFrom: zone.list}
+  secondary.add:
+    kind: change
+    on: server
+    role: root
+    answers: once
+    means: "Add a secondary name server"
+    params:
+      name:             {kind: name, cli: 1}
+      address:          {kind: text, cli: 2, most: 64}
+      port:             {kind: count}
+      catalogZone:      {kind: domain, cli: --catalog}
+      sourceIp:         {kind: text, most: 64}
+      tsigAlgo:         {kind: name}
+      tsigKeyName:      {kind: name, cli: --tsig-name}
+      allowPrivate:     {kind: onOff, cli: [--allow-private, --private-network]}
+      allowUnsignedXfr: {kind: onOff}
+      zoneSubset:       {kind: text, cli: --zones, means: "The zones it gets, with commas between; left out, all of them"}
+  secondary.remove:
+    kind: destructive
+    on: server
+    role: root
+    means: "Remove a secondary name server"
+    confirm: "Remove the secondary name server {name}?"
+    params:
+      name: {kind: name, cli: 1, choicesFrom: secondary.list}
+  secondary.list: {kind: read, on: server, role: root, means: "List the secondary name servers"}
+  secondary.key-rotate:
+    kind: change
+    on: server
+    role: root
+    answers: once
+    means: "Prepare a new TSIG key for a secondary name server"
+    params:
+      name: {kind: name, cli: 1, choicesFrom: secondary.list}
+  secondary.key-retire:
+    kind: change
+    on: server
+    role: root
+    means: "Retire the previous TSIG key of a secondary name server"
+    params:
+      name: {kind: name, cli: 1, choicesFrom: secondary.list}
+  primary.add:
+    kind: change
+    on: server
+    role: root
+    means: "Add a primary name server to take zones from"
+    params:
+      name:             {kind: name, cli: 1}
+      address:          {kind: text, cli: 2, most: 64}
+      port:             {kind: count}
+      catalogZone:      {kind: domain, cli: --catalog}
+      sourceIp:         {kind: text, most: 64}
+      tsigAlgo:         {kind: name}
+      tsigKeyName:      {kind: name, cli: --tsig-name}
+      tsigSecret:       {kind: secret, required: yes, when: {allowUnsignedXfr: off}, label: "TSIG secret"}
+      allowPrivate:     {kind: onOff, cli: [--allow-private, --private-network]}
+      allowUnsignedXfr: {kind: onOff}
+  primary.remove:
+    kind: destructive
+    on: server
+    role: root
+    means: "Remove a primary name server"
+    confirm: "Remove the primary name server {name}?"
+    params:
+      name: {kind: name, cli: 1, choicesFrom: primary.list}
+  primary.list: {kind: read, on: server, role: root, means: "List the primary name servers"}
+  compact: {kind: change, on: server, role: root, means: "Compact the storage of the DNS service"}
+  status: {kind: read, on: server, role: root, means: "Show the state of the DNS service and its memory"}
+schedules:
+  follow-up: {op: zone.follow-up, per: server, every: 15s}
+settings:
+  nameServers: {kind: names, fqdn: yes, install: yes, template: [], site: no,
+    means: "Authoritative nameserver hostnames for hosted zones"}
+  siteIps: {kind: names, fqdn: yes, install: yes, template: [], site: no,
+    means: "Public IPv4/IPv6 addresses for automatic site A/AAAA records (defaults to HTTP listener IPs)"}
+  autoCreateZones: {kind: onOff, template: on, site: no,
+    means: "Automatically create DNS zones for sites (non-root zones stay dormant until delegated)"}
+  allowedZones: {kind: names, fqdn: yes, template: [], site: fewer,
+    means: "Which of a site's own domains it may have a DNS zone for: ownNames or empty for all of them, or a list of names such as example.com and *.example.com"}
+  defaultDnssec: {kind: onOff, template: off, site: no,
+    means: "Enable automatic DNSSEC signing by default for newly created zones"}
+  autoCaa: {kind: choice, values: [off, issuewild, all], template: off, site: safer,
+    means: "Automatic ACME CAA record policy for hosted zones"}
+  defaultTtl: {kind: time, template: 5m, least: 1m, most: 1d, site: higher,
+    means: "Default TTL for automatic and newly created DNS records"}
+  recordsPerZone: {kind: count, template: 500, least: 10, most: 10000, leftOut: most, attack: yes, site: lower,
+    means: "Maximum resource records allowed in a single DNS zone"}
+  zonesPerSite: {kind: count, template: 10, least: 0, most: 100, leftOut: most, attack: yes, site: lower,
+    means: "Maximum authoritative DNS zones a single site may own"}
+  rrlPerSecond: {kind: count, template: 200, least: 1, most: 100000, leftOut: most, attack: yes, site: no,
+    means: "Maximum DNS answers per second to one client address over UDP, counted over all zones together (past it, a client is told to use TCP)"}
+  tcpConnections: {kind: count, template: 256, least: 16, most: 65535, leftOut: most, attack: yes, site: no,
+    means: "Maximum concurrent TCP and zone-transfer connections"}
+  minTtl: {kind: time, template: 1m, least: 30s, most: 1h, site: no,
+    means: "Minimum TTL allowed on user-created DNS records"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "Maximum wait time for a DNS controller request"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/dns-3.6.2-5/dns-3.6.2-5-linux-x64.zip, sha256: a2e2de5a532eebcdfb4fd38193371179d01269a50815ad76c80f371edc5df341, size: 7168941, whole: on}
