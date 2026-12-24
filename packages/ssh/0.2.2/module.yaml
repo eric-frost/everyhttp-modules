@@ -1,0 +1,44 @@
+# SFTP and a sandboxed shell for each site's developers, as an EveryHTTP module: the file `everyhttp install ssh`
+# reads, through the modules market (docs/ssh.md; ssh-part3.md).
+#
+# Its program, everyhttp-ssh (Cargo.toml, src/), speaks SSH's transport and channels, and nothing else: it runs once
+# for the whole server (`service:`) in a sandbox with no network and no files.  The server binds modules.ssh.listen,
+# accepts each connection itself (bans and address bounds first) and hands it over; it checks every sign-in, and
+# starts each site's file worker and shells in that site's own sandbox (src/everyhttp/developers/).  Linux only.
+#
+# Its program is built by scripts/build-ssh.sh into the store's ssh-VERSION (Linux x64) and ssh-VERSION-linux-arm64.
+# scripts/publish-market.py zips each platform's binary into the market and writes its `download:` block into the
+# market's copy of this file, so this source manifest names none.
+manifest: 1
+name: ssh
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: SSH
+version: 0.2.2
+summary: "SFTP and sandboxed shell access for site owners and developers using EveryHTTP accounts."
+licence: Apache-2.0
+service:
+  program: everyhttp-ssh
+  accepts: tcp
+  asks: developers
+  # Where SFTP and SSH listen unless the entry says otherwise: everyhttp install writes it in the entry's listen, and the
+  # web admin names it before installing.
+  listen: [":2222"]
+# Its own settings, the keys of its entry beside listen.  The four counts are limits SSH alone has, which the core
+# enforces (developers/Broker.d): each left out is 1024, its most, as a cap of the core's limits: is, and everyhttp
+# check, the log and status name it among the caps left out.  The two SSH and WebDAV share stay the core's:
+# limits.developers.connectionsPerAccount and openSitesPerConnection.
+settings:
+  signInTimeout: {kind: time, template: 1m, least: 5s, most: 1h, site: no, means: "Close unauthenticated SSH connections after this duration"}
+  idleTimeout: {kind: time, template: 30m, least: 1m, most: 7d, site: no, means: "Close SSH connections after this duration with no activity (keepalives don't count)"}
+  shellsPerConnection: {kind: count, template: 8, least: 1, most: 1024, leftOut: most, site: no,
+    means: "Maximum concurrent shells and commands per SSH connection"}
+  forwardsPerConnection: {kind: count, template: 4, least: 1, most: 1024, leftOut: most, site: no,
+    means: "Maximum concurrent local port forwards (ssh -L) per SSH connection"}
+  signInTries: {kind: count, template: 6, least: 1, most: 1024, leftOut: most, attack: yes, site: no,
+    means: "Maximum failed authentication attempts before closing an SSH connection"}
+  keyQueries: {kind: count, template: 32, least: 1, most: 1024, leftOut: most, attack: yes, site: no,
+    means: "Maximum public-key probes allowed per SSH connection before sign-in"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/ssh-0.2.2/ssh-0.2.2-linux-x64.zip, sha256: 31a3ccc41856d0445f335d61a438fabdcdfbc192cd5f6342b8af647d48e571af, size: 2477116, whole: on}

@@ -1,0 +1,312 @@
+manifest: 4
+name: app-catalog
+displayName: App Catalog
+version: 1.1.0
+summary: "Installs apps such as WordPress on new sites."
+licence: Apache-2.0
+planner:
+  program: everyhttp-apps
+  data: catalog
+  scriptOpenTag: "<?php"
+  escapeModes: {phpSingle: scriptSingle}
+  dotenvDialects: [phpdotenv-5]
+  selection: {names: apps, first: defaultApp}
+  # How `everyhttp site import` knows a WordPress site in an archive, and what backup plugins leave there: their
+  # installers, which would let a visitor take the site over, and their folders of older backups.
+  siteFiles:
+    settings: wp-config.php
+    core: wp-settings.php
+    version: wp-includes/version.php
+    refused: [installer.php, installer-backup.php, dup-installer]
+    leftOut: [wp-content/updraft, wp-content/ai1wm-backups, 'wp-content/backups-dup-*']
+    loadedFirst: [wp-content/mu-plugins, wp-content/advanced-cache.php, wp-content/db.php, wp-content/object-cache.php]
+command: app
+uses: [job.run, site.settings, ops.call]
+offers: [site.start]
+ops:
+  # An account that names no site is answered for all of its own, in one question.
+  list:
+    kind: read
+    on: siteOrMine
+    mine: together
+    role: developer
+    means: "List the apps that can be installed"
+    params:
+      owner: {kind: name, role: root, means: "Those this account may have"}
+      plan:  {kind: name, role: root, means: "Those this plan offers"}
+  show:
+    kind: read
+    on: siteOrMine
+    mine: together
+    role: developer
+    means: "Show an app and what it asks for"
+    params:
+      app:      {kind: text, cli: 1, required: yes, most: 100, choicesFrom: list, label: App, means: "CATALOG/NAME"}
+      resolved: {kind: onOff, role: root, means: "With everything the templates it extends give it"}
+  # A page shows the plan first.  A command isn't asked, as --dry-run shows the same.
+  install:
+    kind: change
+    on: site
+    role: developer
+    confirm: preview
+    answers: job
+    job: core
+    waits: yes
+    secrets: 64K
+    calls: [db.create, db.delete, db.password]
+    sitePlace: 1
+    label: "Install an app"
+    means: "Install an app on an empty site"
+    params:
+      app:         {kind: text, cli: 2, required: yes, most: 100, choicesFrom: list, defaultFrom: list, label: App,
+        means: "CATALOG/NAME"}
+      values:      {kind: map, cli: [--set, --values-file], fieldsFrom: show, secretsIn: passwords, label: Settings,
+        means: "Answers to what the app asks, KEY=VALUE; passwords come from the file alone"}
+      passwords:   {kind: map, of: secret}
+      archive:     {kind: file, cli: --from, from: command, most: 256M, means: "The app's archive, in place of its download"}
+      confirmPlan: {kind: text, most: 64, from: command, means: "Go on only with this plan, by the number --dry-run said"}
+  status:
+    kind: read
+    on: siteOrMine
+    mine: together
+    role: developer
+    sitePlace: 1
+    means: "Show the installed apps and the installs under way"
+  job.show:
+    kind: read
+    on: siteOrMine
+    mine: together
+    role: developer
+    sitePlace: 1
+    cli: [status, --job]
+    means: "Show how an install went, and once what it made up for whoever asked for it"
+    params:
+      job: {kind: text, required: yes, most: 20, means: "The install's number"}
+  settle:
+    kind: change
+    on: site
+    role: developer
+    sitePlace: 1
+    label: "Settle"
+    means: "Finish or undo a site's installs that were cut off"
+  forget:
+    kind: destructive
+    on: site
+    role: developer
+    fresh: always
+    sitePlace: 1
+    confirm: "Forget {file} on {site}?  Visitors can be served it from then on, if it is still there."
+    label: "Forget"
+    means: "Forget a file with secrets that an install left, so it is served like any other"
+    params:
+      file: {kind: text, cli: 2, required: yes, most: 1024, label: File, means: "Its path in the site"}
+  add:
+    kind: change
+    on: site
+    role: owner
+    answers: job
+    job: core
+    waits: yes
+    sitePlace: 1
+    label: "Add a template"
+    means: "Add a folder of a site as an app template of your own"
+    params:
+      folder:  {kind: text, cli: afterSite, required: yes, most: 1024, label: Folder, means: "Its path in the site"}
+      name:    {kind: text, cli: 2, required: yes, most: 64, label: Name, means: "It becomes mine/NAME"}
+      replace: {kind: onOff, label: "Replace", means: "Replace the template of that name"}
+  remove:
+    kind: destructive
+    on: self
+    role: developer
+    confirm: preview
+    label: "Remove"
+    means: "Remove an app template of your own"
+    params:
+      name: {kind: text, cli: 1, required: yes, most: 64, label: Name, means: "[mine/]NAME"}
+  fetch:
+    kind: change
+    on: server
+    role: root
+    fresh: remote
+    answers: job
+    job: core
+    waits: yes
+    label: "Fetch"
+    means: "Fetch an app before a site asks for it"
+    params:
+      app:     {kind: text, cli: 1, required: yes, most: 100, choicesFrom: list, label: App, means: "CATALOG/NAME"}
+      archive: {kind: file, cli: --from, from: command, most: 256M, means: "The app's archive, in place of its download"}
+  cache:
+    kind: change
+    on: server
+    role: root
+    label: "Look after the cache"
+    means: "List, check or clean the fetched apps"
+    params:
+      action: {kind: choice, cli: 1, required: no, values: [list, verify, prune, settle], label: "What to do"}
+  server: {kind: read, on: server, role: root, means: "Show the state of the app catalog"}
+
+views:
+  front:
+    label: App
+    blocks:
+      - facts:
+          from: status
+          in: facts
+          actions: [install]
+          every: 10s
+          items:
+            - {name: app, as: code}
+            - version
+            - {name: installedAt, label: Installed, as: ago}
+      - table:
+          id: jobs
+          label: "Installs under way"
+          rows: status
+          in: jobs
+          key: {job: id}
+          columns:
+            - {name: recipe, label: App, as: code}
+            - {name: phase, as: tag, tones: {stuck: error}}
+            - doing
+            - {name: error, wide: yes}
+          rowActions: [settle]
+          empty: "No install is under way."
+      - table:
+          id: files
+          label: "Files with secrets, which nobody is served"
+          rows: status
+          in: files
+          key: [file]
+          columns:
+            - {name: file, as: code, wide: yes}
+          rowActions: [forget]
+          empty: "No install left any."
+  server:
+    label: Apps
+    sub: "What sites can start with: its sources, the installs and the fetched archives"
+    blocks:
+      - notice: {from: server, in: notices}
+      - table:
+          id: sources
+          label: Sources
+          rows: server
+          in: sources
+          key: [name]
+          columns:
+            - {name: name, as: code}
+            - {name: path, as: code, wide: yes}
+          empty: "This server has no source of apps."
+      - table:
+          id: apps
+          label: Apps
+          rows: server
+          in: apps
+          key: [app]
+          columns:
+            - title
+            - {name: app, label: Name, as: code}
+            - {name: version, as: code}
+            - {name: ready, as: yesNo}
+            - {name: missing, label: "What it still needs", wide: yes}
+          search: yes
+          rowActions: [fetch]
+          empty: "No source has an app."
+      - table:
+          id: installed
+          label: "Installed on"
+          rows: server
+          in: installed
+          key: [site]
+          columns:
+            - site
+            - {name: recipe, label: App, as: code}
+            - {name: version, as: code}
+            - {name: installedAt, label: Installed, as: ago}
+          search: yes
+          empty: "No site has an app installed from here."
+      - table:
+          id: jobs
+          label: "Installs under way"
+          rows: server
+          in: jobs
+          key: [site]
+          columns:
+            - site
+            - {name: recipe, label: App, as: code}
+            - {name: phase, as: tag, tones: {stuck: error}}
+            - doing
+            - {name: error, wide: yes}
+          rowActions: [settle]
+          every: 10s
+          empty: "No install is under way."
+      - table:
+          id: cache
+          label: "Fetched apps"
+          rows: server
+          in: cache
+          key: [treeKey]
+          columns:
+            - {name: treeKey, label: Archive, as: code, wide: yes}
+            - {name: state, as: tag, tones: {ready: ok}}
+            - {name: bytes, label: Size, as: bytes}
+            - {name: files, as: count}
+            - {name: refCount, label: "In use by", as: count}
+          actions: [cache]
+          empty: "Nothing was fetched yet."
+settings:
+  catalogs:
+    kind: sources
+    sourceWords: [official]
+    sourceKeys: [local]
+    template: [{local: apps}, official]
+    site: no
+    means: "App catalog sources searched in order"
+  catalogIndexSize: {kind: size, template: 1M, least: 1K, most: 8M, leftOut: template, site: no,
+    means: "Maximum size of a catalog index file"}
+  templateFileSize: {kind: size, template: 1M, least: 1K, most: 8M, leftOut: template, site: no,
+    means: "Maximum size of a single file read from an app template"}
+  templateClosureSize: {kind: size, template: 8M, least: 1K, most: 32M, leftOut: template, site: no,
+    means: "Maximum combined size of files read to resolve an app template"}
+  setupTime: {kind: time, template: 30m, least: 1s, most: 1d, site: no,
+    means: "Maximum timeout for an app setup step"}
+  jobTime: {kind: time, template: 1h, least: 10s, most: 1d, site: no,
+    means: "Most time one app job may take, all its steps together"}
+  jobs: {kind: count, template: 8, least: 1, most: 1024, leftOut: template, site: no,
+    means: "Most app jobs running at once, one for each account; the rest wait in line"}
+  stepOutput: {kind: size, template: 1M, least: 1K, most: 32M, leftOut: template, site: no,
+    means: "Maximum captured output per app setup step"}
+  plannerTimeout: {kind: time, template: 15s, least: 1s, most: 5m, site: no,
+    means: "Timeout for a catalog planner request"}
+  cacheFolders: {kind: names, template: [], site: no,
+    means: "Cache directories for unpacked app trees (one per filesystem for reflinks)"}
+  cacheMaxTrees: {kind: count, template: 128, least: 1, most: 1024, leftOut: template, site: no,
+    means: "Maximum cached app trees retained on disk"}
+  cacheMaxSize: {kind: size, template: 4G, least: 1M, most: 1T, leftOut: template, site: no,
+    means: "Maximum total disk space used by cached app trees"}
+  cacheMaxFiles: {kind: count, template: 500000, least: 100, most: 10000000, leftOut: template, site: no,
+    means: "Maximum total files across all cached app trees"}
+  cacheKeep: {kind: time, template: 90d, least: 1m, most: 365d, site: no,
+    means: "Retention period for unused cached app trees before pruning"}
+  unpackTime: {kind: time, template: 10m, least: 5s, most: 2h, site: no,
+    means: "Maximum time allowed to unpack and validate an app archive"}
+  replacedFolders: {kind: names, template: [], site: no,
+    means: "Directories for replaced app trees kept for rollback (one per filesystem)"}
+  replacedMaxPerSite: {kind: count, template: 1, least: 0, most: 16, leftOut: template, site: no,
+    means: "Maximum replaced app folders retained per site for rollback"}
+  replacedKeep: {kind: time, template: 7d, least: 1m, most: 90d, site: no,
+    means: "Retention period for replaced app folders before deletion"}
+  resultKeep: {kind: time, template: 24h, least: 1m, most: 30d, site: no,
+    means: "Retention period for completed app install job results in the state database"}
+  fetchTime: {kind: time, template: 10m, least: 5s, most: 2h, site: no,
+    means: "Maximum time allowed to download an app archive; one that gets nothing for 30 s ends sooner"}
+  fetchesAtOnce: {kind: count, template: 2, least: 1, most: 16, leftOut: template, site: no,
+    means: "Maximum concurrent app archive downloads"}
+  fetchPorts: {kind: names, template: ["443"], site: no,
+    means: "Destination TCP ports permitted for app archive downloads"}
+  fetchDeny: {kind: names, template: [], site: no,
+    means: "Public CIDR ranges downloads may not reach.  With no server running a download reaches attached subnets and VPN or tunnel routes: list them here"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/app-catalog-1.1.0/app-catalog-1.1.0-linux-x64.zip, sha256: cd7b9fa1af093f22556a5f10a473ed0ab8b07c85718354d5070465d4a0b929b2, size: 1017640, whole: on}

@@ -1,0 +1,501 @@
+# Encrypted, deduplicated backups of sites and the server's own records, as an
+# EveryHTTP service module (backups.md).
+#
+# Its runner program, everyhttp-backup-runner (Cargo.toml, src/), verifies
+# chunks from each site's sandboxed reader, packs and encrypts new blobs in
+# restic repository v2 format through rustic_core 0.14.0 (with the 1-line
+# parent-tree splice patch), and talks only to the S3 relay over a Unix domain
+# socket.  It never holds S3 credentials, never reads site files directly, and
+# never exposes forget or prune.  Linux only.
+manifest: 4
+name: backups
+displayName: Backups
+version: 0.2.0
+summary: "Encrypted, deduplicated backups for hosted sites and server state."
+licence: Apache-2.0
+service:
+  program: everyhttp-backup-runner
+  asks: backups
+  cloneKeeps: yes
+  memory:
+    auto: {share: 3.12%, least: 256M, most: 4G}
+settings:
+  every: {kind: time, mayOff: yes, template: 1h, least: 1m, most: 30d, site: higher, clone: off,
+    cloneWith: backups, means: "Backup interval per site (off disables backups for the site)"}
+  keepAll: {kind: time, mayOff: yes, template: 1d, least: 0s, most: 10y, site: lower,
+    means: "Retain every snapshot newer than this age (respects the server minimum)"}
+  keepHourly: {kind: time, mayOff: yes, template: 7d, least: 0s, most: 10y, site: lower,
+    means: "Retain one snapshot per hour up to this age"}
+  keepDaily: {kind: time, mayOff: yes, template: 30d, least: 0s, most: 10y, site: lower,
+    means: "Retain one snapshot per day up to this age (respects the server minimum)"}
+  keepMonthly: {kind: time, mayOff: yes, template: 1y, least: 0s, most: 10y, site: lower,
+    means: "Retain one snapshot per month up to this age"}
+  maxSize: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: lower,
+    means: "Soft cap on stored backup size per site (off for unlimited)"}
+  keepOnServer: {kind: count, template: 6, least: 0, most: 1000, leftOut: template, site: no, readBy: sizes,
+    means: "btrfs snapshots of the sites' disk kept on the server for fast restores (0 keeps none)"}
+  keepOnServerEvery: {kind: time, template: 10m, least: 1m, most: 1d, site: no, readBy: sizes,
+    means: "Interval between local btrfs snapshots when keepOnServer is enabled"}
+  sizesEvery: {kind: time, template: 1m, least: 10s, most: 1h, site: no, readBy: sizes,
+    means: "Interval between site change-detection and sizing checks"}
+  fullDumpEvery: {kind: time, template: 1d, least: 1h, most: 30d, site: higher,
+    means: "Interval between full database dumps alongside change-log backups"}
+  sitesPerStore: {kind: count, template: 300, least: 1, most: 100000, leftOut: template, site: no,
+    means: "Sites a backup store holds before the server makes the next one for new sites"}
+  keepDeletedSites: {kind: time, template: 30d, least: 0s, most: 10y, site: no,
+    means: "Retention period for deleted site backups before pruning (respects the server minimum)"}
+  readCheck: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: no,
+    means: "Random data sample size verified during periodic store checks (off disables)"}
+  readCheckEvery: {kind: time, template: 7d, least: 1h, most: 1y, site: no,
+    means: "Interval between periodic backup store read checks"}
+  restoreCheck: {kind: size, mayOff: yes, template: off, least: 1M, most: 100T, site: no,
+    means: "Sample size restored and verified during periodic restore checks (off disables)"}
+  restoreCheckEvery: {kind: time, template: 7d, least: 1h, most: 1y, site: no,
+    means: "Interval between periodic backup restore checks"}
+  sitesAtOnce: {kind: count, auto: yes, template: auto, least: 1, most: 256, site: no,
+    means: "Maximum concurrent site backups (auto = 1/4 of CPU cores, minimum 1)"}
+  sendRate: {kind: size, mayOff: yes, template: off, least: 1M, most: 100G, site: no,
+    means: "Aggregate backup upload limit in bytes per second across all sites (off for unlimited)"}
+
+command: backup
+
+ops:
+  # ---- Making backups
+  create:
+    kind: change
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    busy: allowed
+    sitePlace: 1
+    label: "Back up now"
+    means: "Back up a site"
+    params:
+      snapshotDir:  {kind: text, page: no, role: root, means: "Read the files from this folder, a snapshot of the site"}
+      snapshotTime: {kind: count, page: no, least: 1, role: root, means: "When that snapshot was taken, in seconds since 1970"}
+      pending:      {kind: text, page: no, role: root, means: "The list of changed paths, in this file"}
+  server.create:
+    kind: change
+    on: server
+    role: root
+    cli: [create, --server]
+    answers: job
+    job: core
+    waits: yes
+    means: "Back up the server's own records"
+  all.create:
+    kind: change
+    on: server
+    role: root
+    cli: [create, --all]
+    answers: job
+    job: core
+    waits: yes
+    means: "Back up every site and the server's records"
+
+  # ---- Looking
+  list:
+    kind: read
+    on: site
+    role: developer
+    sitePlace: 1
+    means: "List a site's backups"
+  last:
+    kind: read
+    on: site
+    role: developer
+    sitePlace: 1
+    means: "Tell how the last backup or restore of a site goes on, or ended within the hour"
+  server.list: {kind: read, on: server, role: root, cli: [list, --server], means: "List the backups of the server's records"}
+  deleted.list:
+    kind: read
+    on: server
+    role: root
+    cli: [list, --deleted]
+    means: "List the deleted sites that still have backups, or one's backups"
+    params:
+      selector: {kind: text, cli: 1, required: no, label: "Deleted site", means: "SITE@WHEN: this one's backups"}
+  databases:
+    kind: read
+    on: site
+    role: developer
+    sitePlace: 1
+    means: "List a site's databases that have copies, those deleted since too"
+  database.list:
+    kind: read
+    on: site
+    role: developer
+    sitePlace: 1
+    cli: [list, --database]
+    means: "List the copies of one database"
+    params:
+      database: {kind: name, required: yes}
+      changes:  {kind: onOff, means: "The changes between its copies too"}
+  show:
+    kind: read
+    on: site
+    role: developer
+    sitePlace: 1
+    means: "List a folder as a backup has it"
+    params:
+      path: {kind: text, cli: 2, required: yes, means: "A folder of the site"}
+      at:   {kind: text, required: yes, means: "The backup's id"}
+  server.show:
+    kind: read
+    on: server
+    role: root
+    cli: [show, --server]
+    means: "List a folder of the server's records as a backup has it"
+    params:
+      path: {kind: text, cli: 1, required: yes, means: "A folder of the records"}
+      at:   {kind: text, required: yes, means: "The backup's id"}
+  deleted.show:
+    kind: read
+    on: server
+    role: root
+    cli: [show, --deleted]
+    means: "List a folder as a deleted site's backup has it"
+    params:
+      selector: {kind: text, cli: 1, required: yes, label: "Deleted site", means: "SITE, or SITE@WHEN where two had the name"}
+      path:     {kind: text, cli: 2, required: yes, means: "A folder of the site"}
+      at:       {kind: text, required: yes, means: "The backup's id"}
+
+  # ---- Putting back
+  restore:
+    kind: destructive
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    fresh: always
+    confirm: preview
+    busy: allowed
+    sitePlace: 1
+    label: "Restore"
+    means: "Put a site, or some of its files, back as a backup has them"
+    params:
+      paths:            {kind: list, page: no, of: text, most: 1024, cli: 2, required: no, means: "Only these; left out, the whole site"}
+      snapshot:         {kind: text, cli: --from, means: "The backup's id"}
+      at:               {kind: text, page: no, means: "The last backup before this time"}
+      to:               {kind: text, page: no, means: "Into this path of the site"}
+      noUndo:           {kind: onOff, page: no, role: root, means: "Make no backup first to go back to"}
+      keptSnapshotsDir: {kind: text, page: no, role: root, means: "Snapshots kept on this machine, in this folder"}
+  undo:
+    kind: destructive
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    fresh: always
+    confirm: preview
+    busy: allowed
+    sitePlace: 1
+    label: "Undo the last restore"
+    means: "Put back what the last restore replaced"
+  dns.restore:
+    kind: destructive
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    fresh: always
+    confirm: preview
+    busy: allowed
+    sitePlace: 1
+    cli: [restore, --dns]
+    means: "Put a site's DNS zones back as a backup has them"
+    params:
+      zone: {kind: domain, means: "Only this one"}
+      at:   {kind: text, means: "The last backup before this time"}
+  database.restore:
+    kind: destructive
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    fresh: always
+    confirm: preview
+    busy: allowed
+    sitePlace: 1
+    cli: [restore, --database]
+    label: "Restore in place"
+    means: "Put a database back as it was"
+    params:
+      database: {kind: name, required: yes}
+      at:       {kind: text, means: "As it was at this time"}
+      before:   {kind: count, page: no, means: "As it was before this change, by its number"}
+      epoch:    {kind: count, means: "Which of its logs the copy, or that number, is of"}
+  database.copy:
+    kind: change
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    busy: allowed
+    sitePlace: 1
+    cli: [restore, --database, --into]
+    label: "Restore into a new database"
+    means: "Put a database's copy into a new one"
+    params:
+      database: {kind: name, required: yes}
+      into:     {kind: name, required: yes, label: "New database's name"}
+      at:       {kind: text, means: "As it was at this time"}
+      before:   {kind: count, page: no, means: "As it was before this change, by its number"}
+      epoch:    {kind: count, means: "Which of its logs the copy, or that number, is of"}
+  database.export:
+    kind: change
+    on: site
+    role: developer
+    answers: job
+    job: core
+    waits: yes
+    busy: allowed
+    sitePlace: 1
+    cli: [restore, --database, --out]
+    means: "Write a database's copy to a file of the site"
+    params:
+      database: {kind: name, required: yes}
+      out:      {kind: text, required: yes, means: "The file, inside the site unless root asks"}
+      at:       {kind: text, means: "As it was at this time"}
+  deleted.restore:
+    kind: destructive
+    on: server
+    role: root
+    answers: job
+    job: core
+    waits: yes
+    fresh: always
+    confirm: preview
+    cli: [restore, --deleted]
+    label: "Restore a deleted site"
+    means: "Put a deleted site's backup into a new site"
+    params:
+      selector: {kind: text, cli: 1, required: yes, label: "Deleted site", means: "SITE, or SITE@WHEN where two had the name"}
+      into:     {kind: text, required: yes, label: "New site's name"}
+      snapshot:     {kind: text, page: no, cli: --from, means: "The backup's id"}
+      at:       {kind: text, page: no, means: "The last backup before this time"}
+
+  # ---- Where the backups go.  The command line has `everyhttp backup setup` for these.
+  store:
+    kind: read
+    on: server
+    role: root
+    cli: no
+    means: "Tell where the backups go"
+  store.key:
+    kind: change
+    on: server
+    role: root
+    fresh: always
+    cli: no
+    label: "Make this server's key"
+    means: "Make the key this server signs in with at an SFTP server; one that is there stays"
+    params:
+      rootPassword: {kind: secret, label: "Root's password"}
+  store.setup:
+    kind: change
+    on: server
+    role: root
+    fresh: always
+    confirm: preview
+    answers: once
+    cli: no
+    label: "Set up the backup store"
+    means: "Send the backups to a bucket, an SFTP server or a folder"
+    params:
+      place:     {kind: choice, values: [SFTP, S3, folder], required: yes, label: "Where the backups go"}
+      server:    {kind: text, required: yes, most: 200, when: {place: SFTP}, label: "SFTP server",
+        means: "sftp://USER@HOST/FOLDER, with :PORT after the host where it isn't 22.  Give the backups an account of their own there"}
+      folder:    {kind: text, required: yes, most: 200, when: {place: folder}, label: "Folder",
+        means: "On another disk than the sites, such as /mnt/backup.  A folder on the same disk is lost with it"}
+      bucket:    {kind: text, required: yes, most: 200, when: {place: S3}, label: "Bucket",
+        means: "https://HOST/BUCKET for any store that speaks S3, or s3://BUCKET at Amazon"}
+      region:    {kind: text, most: 64, when: {place: S3}, means: "Left empty, us-east-1"}
+      accessKey: {kind: text, required: yes, most: 200, when: {place: S3}, label: "Access key"}
+      secretKey: {kind: secret, required: yes, when: {place: S3}, label: "Secret key"}
+      pathStyle: {kind: onOff, when: {place: S3}, label: "Put the bucket's name in the path", means: "Some stores need it"}
+      hostname:  {kind: text, most: 200, defaultFrom: store, label: "This server's name",
+        means: "How the backups name the server they are of"}
+      rootPassword: {kind: secret, when: {place: [SFTP, S3]}, label: "Root's password"}
+  store.keys:
+    kind: change
+    on: server
+    role: root
+    fresh: always
+    cli: no
+    label: "Change bucket keys"
+    means: "Replace the S3 keys for the current bucket, or change its region or URL style"
+    params:
+      accessKey:    {kind: text, required: yes, most: 200, label: "New access key"}
+      secretKey:    {kind: secret, required: yes, label: "New secret key"}
+      region:       {kind: text, most: 64, defaultFrom: store, label: "Region",
+        means: "Bucket region, such as us-east-1"}
+      pathStyle:    {kind: onOff, defaultFrom: store, label: "Put the bucket's name in the path",
+        means: "Some S3 providers need this"}
+      rootPassword: {kind: secret, label: "Root's password"}
+  store.prune-key:
+    kind: change
+    on: server
+    role: root
+    fresh: always
+    cli: no
+    label: "Set prune key"
+    means: "Save a second S3 key that can delete expired backups, used only by root's cleanup job"
+    params:
+      accessKey:    {kind: text, required: yes, most: 200, label: "Prune access key",
+        means: "A second key for the same bucket with permission to delete old backups"}
+      secretKey:    {kind: secret, required: yes, label: "Prune secret key"}
+      rootPassword: {kind: secret, label: "Root's password"}
+  store.limits:
+    kind: change
+    on: server
+    role: root
+    fresh: always
+    confirm: preview
+    cli: no
+    label: "Edit limits"
+    means: "Set how long backups are kept, when cleanup runs, and this server's name in backups"
+    params:
+      keepAll:          {kind: time, least: 0s, most: 10y, defaultFrom: store, label: "Keep all backups",
+        means: "Keep every backup newer than this age (such as 1d or 12h)"}
+      keepHourly:       {kind: time, mayOff: yes, least: 0s, most: 10y, defaultFrom: store, label: "Keep hourly backups",
+        means: "Keep one backup an hour up to this age"}
+      keepDaily:        {kind: time, mayOff: yes, least: 0s, most: 10y, defaultFrom: store, label: "Keep daily backups",
+        means: "Keep one backup a day up to this age"}
+      keepMonthly:      {kind: time, mayOff: yes, least: 0s, most: 10y, defaultFrom: store, label: "Keep monthly backups",
+        means: "Keep one backup a month up to this age"}
+      keepDeletedSites: {kind: time, mayOff: yes, least: 0s, most: 10y, defaultFrom: store, label: "Keep deleted sites",
+        means: "Wait this long before cleaning up a deleted site's backups"}
+      pruneEvery:       {kind: time, least: 1d, most: 30d, defaultFrom: store, label: "Clean up every",
+        means: "How often expired backups are removed"}
+      capEvery:         {kind: time, least: 1h, most: 7d, defaultFrom: store, label: "Check size caps every",
+        means: "How often sites over their backup size cap are trimmed"}
+      capSoonest:       {kind: time, least: 5m, most: 1d, defaultFrom: store, label: "Minimum time between cap checks",
+        means: "Wait at least this long before checking a site's size cap again"}
+      maxUnused:        {kind: count, least: 0, most: 50, defaultFrom: store, label: "Max unused space (%)",
+        means: "Percentage of unused space allowed before repacking"}
+      pruneWindow:      {kind: time, least: 1m, most: 2h, defaultFrom: store, label: "Cleanup time limit",
+        means: "Maximum time one cleanup run may take"}
+      hostname:         {kind: text, most: 200, defaultFrom: store, label: "This server's name",
+        means: "How backups name the server they came from"}
+      rootPassword:     {kind: secret, label: "Root's password"}
+
+views:
+  site:
+    label: Backups
+    sub: "The backups of this site, and what the last one couldn't read"
+    place: {under: site, after: databases}
+    blocks:
+      - notice: {from: last, in: notices, every: 10s}
+      - notice: {from: list, in: notices}
+      - table:
+          id: backups
+          rows: list
+          in: backups
+          key: {snapshot: id}
+          columns:
+            - {name: at, label: Made, as: ago}
+            - {name: bytes, label: Size, as: bytes}
+            - {name: stored, label: "Stored", as: bytes}
+            - {name: note, wide: yes}
+            - {name: id, label: Backup, as: code}
+          actions: [create, undo]
+          rowActions: [restore]
+          every: 30s
+          empty: "This site has no backups yet."
+      - table:
+          id: databases
+          label: "Database backups"
+          rows: databases
+          in: databases
+          key: {database: name}
+          columns:
+            - name
+            - {name: module, label: Engine, as: tag}
+            - {name: live, label: "Still there", as: yesNo}
+            - {name: copies, as: count}
+            - {name: latestAt, label: "Last copy", as: ago}
+            - {name: note, wide: yes}
+          opens: points
+          empty: "No database of this site is in a backup."
+      - table:
+          id: points
+          label: "Copies of the database"
+          rows: database.list
+          in: copies
+          key: {at: at, epoch: epoch}
+          columns:
+            - {name: at, label: "As it was at", as: code}
+            - {name: kind, as: tag}
+            - {name: bytes, label: Size, as: bytes}
+          rowActions: [database.restore, database.copy]
+          empty: "This database has no copies."
+  server:
+    label: Backups
+    sub: "Where backups go, how long they are kept, and deleted sites that can be restored"
+    blocks:
+      - notice: {from: store, in: notices}
+      - detail:
+          id: store
+          label: "Backup store"
+          from: store
+          items:
+            - {name: state, label: State}
+            - {name: place, label: Kind}
+            - {name: address, as: code}
+            - {name: region, label: Region}
+            - {name: hostname, label: "Server name", as: code}
+            - {name: pathStyle, label: "Bucket name in path", as: yesNo}
+            - {name: hostKey, label: "Host key of the SFTP server", as: code}
+            - {name: keptBy, label: "Keys kept by"}
+            - {name: hasPruneKey, label: "Prune key", as: tag, words: {"true": Saved, "false": "Not set"}, tones: {"true": ok}}
+            - {name: relayInstalled, label: "S3 relay", as: tag, words: {"true": Installed, "false": Missing}, tones: {"true": ok, "false": warning}}
+            - {name: runnerInstalled, label: "Backup runner", as: tag, words: {"true": Installed, "false": Missing}, tones: {"true": ok, "false": warning}}
+            - {name: pruneTimersInstalled, label: "Cleanup timers", as: tag, words: {"true": Installed, "false": Missing}, tones: {"true": ok, "false": warning}}
+            - {name: sshKey, label: "This server's SSH key line", as: code, copy: yes}
+          actions: [store.keys, store.prune-key, store.key]
+      - facts:
+          id: limits
+          label: "Retention and cleanup"
+          from: store
+          items:
+            - {name: keepAll, label: "Keep all backups"}
+            - {name: keepHourly, label: "Keep hourly backups"}
+            - {name: keepDaily, label: "Keep daily backups"}
+            - {name: keepMonthly, label: "Keep monthly backups"}
+            - {name: keepDeletedSites, label: "Keep deleted sites"}
+            - {name: pruneEvery, label: "Clean up every"}
+            - {name: capEvery, label: "Check size caps every"}
+            - {name: capSoonest, label: "Minimum cap retry"}
+            - {name: maxUnused, label: "Max unused space (%)", as: count}
+            - {name: pruneWindow, label: "Cleanup time limit"}
+          actions: [store.limits]
+      - form:
+          id: setup
+          label: "Choose where the backups go"
+          note: "The place is tried first, and nothing is saved until you agree to what was found.  For an SFTP server, first add this server's SSH key line to .ssh/authorized_keys there."
+          op: store.setup
+      - table:
+          id: deleted
+          label: "Deleted sites"
+          rows: deleted.list
+          in: sites
+          key: {selector: selector}
+          columns:
+            - {name: name, label: Site}
+            - {name: deletedAt, label: Deleted, as: ago}
+            - {name: lastBackup, label: "Last backup", as: ago}
+            - {name: bytes, label: Size, as: bytes}
+          rowActions: [deleted.restore]
+          empty: "No deleted site has a backup."
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/backups-0.2.0/backups-0.2.0-linux-x64.zip, sha256: 7b419197e4522e0965c25f27bb7fe974bb93098c261ab58cab7834acde1ce652, size: 2358656, whole: on}

@@ -1,0 +1,93 @@
+# MariaDB 11.8 LTS database service module for EveryHTTP (mariadb-part4.md).
+#
+# Runs MariaDB's official build unchanged (`bin/mariadbd` with `libjemalloc.so.2` and a plugin of ours
+# that refuses XA PREPARE, plugin/everyhttp_xa.cc)
+# beside the EveryHTTP controller (`bin/everyhttp-mariadb`) in one memory cgroup,
+# and ships the confined import filter (`bin/everyhttp-mariadb-load`) and client
+# tools (`bin/mariadb`, `bin/mariadb-dump`).  Linux only.
+manifest: 1
+name: mariadb
+displayName: MariaDB
+version: 11.8.6+4
+summary: "MariaDB 11.8 LTS database server with sites isolated by PROXY v2 address and import/export tools."
+licence: GPL-2.0-only
+service:
+  kind: database
+  asks: serviceItems
+  programs:
+    daemon: {program: bin/everyhttp-mariadb, args: ["--daemon", "{runFolder}", "{stateFolder}"]}
+    controller: {program: bin/everyhttp-mariadb, args: ["--ipc", "{runFolder}", "{stateFolder}"]}
+  folders: [data, tmp, empty, binlog]
+  itemNames: {most: 64, letters: "a-z0-9_", reserved: [mysql, information_schema, performance_schema, sys, test]}
+  loginNames: {most: 80, letters: "a-z0-9_"}
+  localService:
+    tcpPort: 3306
+    unixPath: /run/mysqld/mysqld.sock
+    socket: mysqld.sock
+    header: proxy-v2
+  issues:
+    DB_HOST: localhost
+    DB_PORT: "3306"
+    DB_SOCKET: /run/mysqld/mysqld.sock
+    DB_USERNAME: "{login}"
+    DB_PASSWORD: "{password}"
+    DB_DATABASE: "{onlyOwnItem}"
+    DATABASE_URL: "mysql://{login}:{password}@127.0.0.1:3306/{onlyOwnItem}"
+  tools:
+    # --skip-ssl: a socket needs no TLS, and the TLS code in MariaDB's own client tools
+    # crashes on an x86-64-v2 processor (its big-number code uses BMI2).
+    export: [bin/mariadb-dump, "--defaults-file=/dev/fd/3", "--skip-ssl", "--socket=/run/mysqld/mysqld.sock", "--single-transaction", "--quick", "--skip-add-locks", "--no-create-db", "{fullOrRead:--routines --triggers}", "{item}"]
+    import: [bin/everyhttp-mariadb-load, "--defaults-file=/dev/fd/3", "{emptyFirst:--empty-first}", "{replay:--replay}", "{item}"]
+    forward: tcpPort
+  backup:
+    dump: sql
+    changeLog: sqlRows
+    skipFolders: [data, tmp, binlog]
+  memory:
+    auto: {share: 12.5%, least: 256M, most: 16G}
+    parts:
+      base: 160M
+      dataCache: {auto: {share: 45%}}
+      tableCache: {auto: {share: 25%, each: 26K}}
+      allSites.connections: {auto: {share: 30%, each: 2M, least: 10, most: 10000}}
+      connectionMemory: {auto: {of: allSites.connections, part: 25%, least: 16M, most: 256M}}
+settings:
+  connections: {kind: count, auto: {beyondWorkers: 8, least: 10, most: 40, of: allSites.connections, part: 25%},
+    template: auto, least: 1, most: 10000, site: lower,
+    means: "Maximum concurrent database connections per site; auto is its PHP workers plus 8, at most 40"}
+  queryTime: {kind: time, template: 30s, least: 1s, most: 1d, site: lower,
+    means: "Maximum execution time for a single SQL statement"}
+  transactionTime: {kind: time, template: 5m, least: 10s, most: 1d, site: lower,
+    means: "Maximum lifetime of an open transaction"}
+  tempSpace: {kind: size, template: 1G, least: 16M, most: 256G, leftOut: most, site: lower,
+    means: "Maximum temporary disk space used by one site's sessions"}
+  connectionMemory: {kind: size, auto: yes, template: auto, least: 16M, most: 256M, site: lower,
+    means: "Maximum memory allocated per database connection"}
+  databasesPerSite: {kind: count, template: 20, least: 0, most: 100000, site: lower,
+    means: "Maximum databases one site may have"}
+  env: {kind: onOff, template: on, gives: issuedVariables, site: safer,
+    means: "Inject DB_* and DATABASE_URL environment variables into site programs"}
+  allSites.connections: {kind: count, auto: yes, template: auto, least: 10, most: 100000, site: no,
+    means: "Maximum concurrent database connections across all sites"}
+  allSites.tempSpace: {kind: size, template: 20G, least: 1G, most: 1T, leftOut: most, site: no,
+    means: "Maximum temporary disk space across all sites"}
+  dataCache: {kind: size, auto: yes, template: auto, least: 16M, most: 128G, site: no,
+    means: "InnoDB buffer pool size"}
+  tableCache: {kind: count, auto: yes, template: auto, least: 400, most: 1000000, site: no,
+    means: "Open table and table-definition cache size"}
+  undoSize: {kind: size, template: 1G, least: 64M, most: 64G, leftOut: most, site: no,
+    means: "Maximum InnoDB undo log size before truncation"}
+  changeLogSize: {kind: size, template: 10G, least: 64M, most: 1T, leftOut: most, site: no,
+    means: "Maximum binary log size retained when backups are enabled"}
+  idleTransaction: {kind: time, template: 1m, least: 5s, most: 1d, site: no,
+    means: "Maximum idle time before closing an open transaction"}
+  startWait: {kind: time, template: 30s, least: 0s, most: 5m, site: no,
+    means: "Maximum time to wait for MariaDB to start and become ready"}
+  answerTime: {kind: time, template: 30s, least: 1s, most: 10m, site: no,
+    means: "Maximum wait time for a MariaDB controller request"}
+  paceWait: {kind: time, template: 10s, least: 1s, most: 1d, site: no,
+    means: "Maximum time a statement waits for CPU pacing"}
+
+# Each system's build as one zip (scripts/publish-market.py).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/mariadb-11.8.6-4/mariadb-11.8.6-4-linux-x64.zip, sha256: 5bfc467018b4ea2873fb3dcf64282fd0ab0d898e79aa5f69eb3091073d81809b, size: 24824672, whole: on}
