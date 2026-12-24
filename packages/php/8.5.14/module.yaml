@@ -1,0 +1,807 @@
+# PHP as an EveryHTTP module: the file `everyhttp install php` reads.
+#
+# A site's .php files run on PHP-FPM (Linux and macOS), one pool per site in the site's sandbox, over FastCGI; on
+# Windows on php-cgi workers the server keeps, one request at a time each, on pipes of their own.  This file is package
+# data: each published release of PHP carries its own copy, and the server runs PHP from what the installed copy says,
+# never from a description built into its own code.  The release catalog (modules/release-policy.yaml,
+# scripts/release-data.d) takes the few facts a server needs with no PHP installed from this file (which files are
+# PHP's source, which .htaccess lines are PHP's, what to call it), and a unit test (modules/Catalog.d) holds the two
+# equal.
+manifest: 4
+name: php
+# What people call it, in the server's messages, its status and the admin, where the name above is what commands type.
+displayName: PHP
+version: 8.5.14
+# A new series of PHP begins at each minor version (8.4, 8.5): what EVERYHTTP_MODULE_PHP says to a site's programs.
+series: minor
+# A site may ask for one of the PHP series the operator installed and allows (modules.php.version: "8.3" in its
+# serve.yaml), which then runs its pages, WebSocket events and cron jobs.
+siteVersion: series
+# Its log in a site's logs folder was called php-errors.log before: the server still reads that one when php.log isn't
+# there.
+log:
+  previousNames: [php-errors.log]
+summary: "PHP runtime powered by PHP-FPM (php-cgi on Windows) for executing site .php scripts."
+homepage: https://www.php.net
+licence: PHP-3.01
+
+# Our own builds (modules/php/build.sh, build-windows.sh): the core and one package per extension or shared library, each
+# a zip file unpacked into the module's folder as it is.  They aren't published yet: everyhttp install php --from FOLDER
+# takes them from a folder holding them by these names, checked by the same SHA-256.  Nothing but the core is installed
+# unless named (everyhttp install php:intl, or the entry's extensions list); each extension's package carries its
+# conf.d/NN-NAME.ini, which loads it.  A site's modules.php.extensions chooses which of those its PHP loads
+# (siteChooses; the server writes their text at each start, `{parts:conf.d}`); libraries no site turns on; those only
+# PHP's command line loads (cliOnly: their load files are in conf.d-cli); what PHP holds without a part (inCore); which
+# part defines each function and class, and how PHP says it couldn't load an extension's file, for the server's answer
+# in a site's log (missing: a {symbol:short} is a function PHP also looks for by its short name outside its namespace, a
+# {symbol} a class, which it never does; a {file} is matched to a part only by its last name and the platform's names);
+# and where an app and its settings files say what it needs (appNeeds, which everyhttp check reads; a lock file's
+# platform only without composer.json; the module folder's own php.ini, which the server's log reads at each reload).
+# Made with modules/php/parts.py from each platform's manifest.json, symbols.json and loadwarnings.json
+# (parts-check.php).
+download:
+  linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-core.zip, sha256: a546015534c42ffbdb3ab094a5fa5474e366cd9d965c62ab8139bd02b5f45ae0, size: 5539799, whole: on}
+  macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-core.zip, sha256: 7bee1b6a6c2631c915f5bc81f687525ff303fd76035571263987591232e1e27a, size: 4791562, whole: on}
+  windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-core.zip, sha256: 610e6a2f4282177bea20288e4ed7cf2dde79593a4439bea164e00535579da2a0, size: 6432904, whole: on}
+parts:
+  called: extensions
+  defaults: [bcmath, calendar, ctype, dom, filter, iconv, mysqlnd, pdo, phar, session, simplexml, tokenizer, xml, xmlreader, xmlwriter, zlib, curl, openssl, mbstring, fileinfo, gd, exif, intl, mysqli, pdo_mysql, pdo_sqlite, sqlite3, zip, sodium]
+  siteChooses: [conf.d, conf.d-cli]
+  libraries: [lib-openssl, lib-sqlite, dev, lib-pq, lib-odbc]
+  optIn: [xdebug]
+  cliOnly: [pcntl]
+  inCore:
+    all: [core, date, hash, json, lexbor, libxml, opcache, pcre, random, reflection, spl, standard, uri, zend-opcache]
+    windows-x64: [bcmath, calendar, ctype, dom, filter, iconv, mysqlnd, pdo, phar, session, simplexml, tokenizer, xml, xmlreader, xmlwriter, zlib, lib-odbc]
+  missing:
+    lines: ["Call to undefined function {symbol:short}(", "Class \"{symbol}\" not found",
+      "Interface \"{symbol}\" not found"]
+    symbolsFile: missing-symbols.txt
+    loadWarnings:
+      lines: ["Unable to load dynamic library '{file}'", "Failed loading Zend extension '{file}'"]
+      names: {linux-x64: ["{part}.so", "{part}"], macos-arm64: ["{part}.so", "{part}"], windows-x64: ["php_{part}.dll", "{part}"]}
+  appNeeds:
+    prefix: ext-
+    files: {composer.json: [require], composer.lock: ["packages[].require"]}
+    alone: {composer.lock: [platform]}
+    ini: {app: [.user.ini, php.ini], module: [php.ini, php-cli.ini], keys: [extension, zend_extension]}
+  list:
+    lib-openssl:
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-lib-openssl.zip, sha256: 14e4bbc0742a78376e2e42171ec23fa73b2a0628b3e7515fd27c40cf9a06b804, size: 2675600}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-lib-openssl.zip, sha256: 0282c2747a3557560d5a3efc60d5a0a7467dc6581ebec1ead1d7e50e32443380, size: 2673461}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-lib-openssl.zip, sha256: 8d64905cd68b70ff918f0aa948d0c320fedc353fb032176d848310b0cac5b6bd, size: 2673565}
+    lib-sqlite:
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-lib-sqlite.zip, sha256: c376baee11a42427d028ea115cadfe86c5674182a16047f69e990f557c4fc89e, size: 1096612}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-lib-sqlite.zip, sha256: 0e6a2df8a3a1a1800b7340b82c40f9261e9cb67747aa0d54dec4d28f23cf922f, size: 976054}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-lib-sqlite.zip, sha256: 509d5ce5366e26e825e9c4f4324b870f367c34786a1f2e818961ac56ffd5d013, size: 1194572}
+    apcu:
+      summary: "In-memory key-value user cache for PHP scripts"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-apcu.zip, sha256: d09e2d5681ee20a2f45d4c3a65273beeb674224fc2967c20814b73a19d8add1e, size: 32056}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-apcu.zip, sha256: e4a3785926fc6740da81992a93e445661e6b6a3a2043c1bd4f733e2d08a45dd1, size: 40146}
+    bcmath:
+      summary: "Arbitrary-precision decimal arithmetic"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-bcmath.zip, sha256: dec8206aee9d476f0d9453e830fb37fa125730e2673ddce2d856f01d2e48c27b, size: 28885}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-bcmath.zip, sha256: d91790e417c2aec2911979966d613598e9bb8a0d61a598137e2a01133f762b90, size: 35768}
+    bz2:
+      summary: "Read and write bzip2 compressed files"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-bz2.zip, sha256: cf64f06a52f272102a071aba2a1b597aa951260a8764e97e0d4c99b827219a3f, size: 45521}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-bz2.zip, sha256: 9033d0422291115e4eda6cb9a9ceef71940728973e938011d003a1a48e17396e, size: 45523}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-bz2.zip, sha256: 8c6ad5eec7bdad51d07880a6a780e74a3881ca9b3ea3415f9a0ee9d884f06b8b, size: 44135}
+    calendar:
+      summary: "Calendar system conversion functions"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-calendar.zip, sha256: 388d73a63cbbce867e0e91b140c16bb13745cff4ec856dc7487067995a476549, size: 12445}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-calendar.zip, sha256: c68548c95364ed1b14de1de32ef110f5a35b496deca84e5f9235f1b4bdf39dbb, size: 13089}
+    ctype:
+      summary: "Character type classification functions"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-ctype.zip, sha256: abce692110a28965fc784f230806b739c67bb404fb611ab32ff10d4cd1b27b80, size: 3488}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-ctype.zip, sha256: 783ed68349e3ab3e67debe11eb7aa775cde736bea214c66a5fb6350fb39d3cf4, size: 3652}
+    curl:
+      summary: "HTTP and network client transfers via libcurl"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-curl.zip, sha256: 8a15751793b77afca957f4eac05a4bc039ad48bb8b6ad20039ef19af73935fbd, size: 638289}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-curl.zip, sha256: 293768803c4f1990cf4733794966b2cc9127527defeb569ff5e7a7d940a9586f, size: 600327}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-curl.zip, sha256: 648f157a2a1c02e09fbc156e191d89d0ec342554f87e6ec7249898797727c8e9, size: 837961}
+      needs: [lib-openssl]
+    dom:
+      summary: "DOM API for reading and manipulating XML and HTML documents"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-dom.zip, sha256: f7acfab84c469c8aa0216176b7ef6282cc78262e505aef66822b8df04de613f0, size: 144833}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-dom.zip, sha256: b38d17b0efdb654d7b40487a835b61252f84a2bab1141894bc60e9b16e946244, size: 130709}
+    exif:
+      summary: "Read EXIF image metadata from JPEG and TIFF files"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-exif.zip, sha256: 4850eabb7e8633dad51b3c57c1231034920d9bdc3ce0497fdf232e293950b7d5, size: 31984}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-exif.zip, sha256: aa0cfec1bd8fc03fac2372ba9faa68db7ae3c79b972ae90f88303915091dc058, size: 33495}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-exif.zip, sha256: 82a14bd48b931912a94081722d32c6c84ee17864487664839b4732def547fc5c, size: 35212}
+    fileinfo:
+      summary: "Detect file MIME types and encodings from file contents"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-fileinfo.zip, sha256: 0d765c16895250be726090427fe55f677ac222b070760d132ed8d73410664693, size: 508351}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-fileinfo.zip, sha256: a7babef8c994787f1d5540efa79ccf31a721fce0d09624398cf4db55d2d89270, size: 593568}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-fileinfo.zip, sha256: 7a090e9685e9a4c29f12cbccc8b41c8f411e2fe2fe8b3bf5690e0d3448bb1351, size: 504286}
+    filter:
+      summary: "Input validation and sanitization filters"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-filter.zip, sha256: 5f6e0c0bbbd033e3b23752dcbc37f57e4462557d6eb6898f923cb51da387bb3b, size: 22438}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-filter.zip, sha256: 58a7e47718b98b531377342b5853b0da33a6ceaa6e5bd43f310f12bc89247e1c, size: 28601}
+    ftp:
+      summary: "FTP and FTPS client connections"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-ftp.zip, sha256: 9d0b551cff024301289c0a3cce335b952f7e47d6fbcf2b1c96ed22a286f961af, size: 23300}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-ftp.zip, sha256: 49b9c2f9202a67988e17990b2944a76e4e0f79eb3edd7d594c52c9bc189ee74e, size: 20948}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-ftp.zip, sha256: b15fda9983482a0b9f3b2f864a43cca35b7ec2948c55127fa66fdf638769ddcb, size: 28247}
+      needs: [lib-openssl]
+    gd:
+      summary: "Image creation, resizing, and format conversion (PNG, JPEG, WebP, AVIF)"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-gd.zip, sha256: 6b25ed2a82897ef1842888b1e185fa6996aae890434e5905c4a8dd31c530e292, size: 1128224}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-gd.zip, sha256: 3511ff9297587a9533c10068d68868ec3b76246be961f4e0d7d9db0e85b3f025, size: 1053586}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-gd.zip, sha256: 8120d7f7f37310899305855f8899fafc0d0565183ffaebcc40475f800f51395c, size: 5262257}
+    gettext:
+      summary: "GNU gettext localization and message translation"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-gettext.zip, sha256: d02469f647e41f8c4777247c99c52e7445a0f388f548c58b8e16ba7400f02128, size: 769995}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-gettext.zip, sha256: 8a9df0006f6cdd602f7dadfc81706e637df5a7a93f77d596d7ce2aab73e49005, size: 771450}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-gettext.zip, sha256: 9d4542728257eb4a410d3628c2ae0755b9b3c1526d19b1d6f68ab76789250616, size: 47455}
+    gmp:
+      summary: "Arbitrary-length integer arithmetic via GNU MP"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-gmp.zip, sha256: 2d49b9e83f122aa251627d97aeccdd6f6f1cf2579eb36e647f28319972a56d55, size: 253222}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-gmp.zip, sha256: 1bbb87ff7870adaa0b4a453fe134787ae7e53ce15b371e65bcdfcf5347f1d042, size: 185803}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-gmp.zip, sha256: 660d218acc80ded0e46d78384211f3a6e6f20b4f850dfe0153fa6362f471d3bf, size: 161381}
+    iconv:
+      summary: "Character set encoding conversion"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-iconv.zip, sha256: 9023be88ce3d53571cc260e384d5ea5868241caf225258862136f710e5dbd216, size: 768733}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-iconv.zip, sha256: c778ae9fdccaa4d5c0b1c0210475cbcdf934f179c4231cfab4eece44c9b5f5ac, size: 773593}
+    imagick:
+      summary: "Advanced image processing via ImageMagick"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-imagick.zip, sha256: e094ed7fbb60f4681d61ce918f91a44935b4090043736aee3f051f00398ab7ae, size: 8158361}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-imagick.zip, sha256: ca4d08bdb3ee6177fc09d2930fbfeec4187f5aba3a90447d0c39f7039c2a3a8e, size: 7827138}
+      needs: [lib-openssl]
+    intl:
+      summary: "Internationalization, locale formatting, and Unicode collation via ICU"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-intl.zip, sha256: 82bb2a44bc99f9be6866fb15ee4033fd78defa97a6b1fa4bb6eebc986fe615ae, size: 14554361}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-intl.zip, sha256: 03ad38f0bffb256faebcfe005d270d5ec84ebd973c25736684bbe372fd5819a6, size: 14576224}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-intl.zip, sha256: bb6b16799df1182e6c809151a725d09b4c7f5ec5bcf3771c4febe222b3b3ef7a, size: 15133730}
+    mbstring:
+      summary: "Multibyte and UTF-8 string functions"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-mbstring.zip, sha256: f61f331c563c94defcbd4abcd811960efe0bcf84b5c4daabe62d275a2ddad6a9, size: 987546}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-mbstring.zip, sha256: 26a48d95f9b074e803aeb5871d3027e1868f0e2d7f6a35201174ec35604d4500, size: 868292}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-mbstring.zip, sha256: 5991bb586a56ff2617190efc4389cb6665c4df681b8d66b136eb5295d690d3b6, size: 822472}
+    mysqlnd:
+      summary: "MySQL and MariaDB native client driver used by mysqli and pdo_mysql"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-mysqlnd.zip, sha256: fb93534d32722bcb8189f61f9c096d312b465fe36f8abd61aac104ab874a1635, size: 119613}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-mysqlnd.zip, sha256: 9424a72a510b789f482b668bd2e54bf8d77175546fbea746079ff773ad917cfc, size: 97670}
+      needs: [lib-openssl]
+    openssl:
+      summary: "TLS encryption, X.509 certificates, and OpenSSL cryptography"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-openssl.zip, sha256: a041a9d05fb30d915504fc6a839c7f107facf25c9b8985606913ec954ecd7918, size: 84720}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-openssl.zip, sha256: 5429e5ce837cf5684b70566420690841b469744f80ddd2d38f9ef11ee37f18ed, size: 76433}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-openssl.zip, sha256: f823031f7ab2798315b4b1c7fa8e3f3716443bf5580d13fd597928d443c1371d, size: 78161}
+      needs: [lib-openssl]
+    pcntl:
+      summary: "Process control and Unix signals for CLI scripts"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pcntl.zip, sha256: 3d162281ee113fd86e2c6380f962207990e43ccd6cf9788a5b802f60cc317e68, size: 18043}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pcntl.zip, sha256: cc55d209d854fe424d49389043cea4f2fd5141851fd677d0b6f15c5a720301d5, size: 20965}
+    pdo:
+      summary: "PHP Data Objects database abstraction layer"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pdo.zip, sha256: beb86ea55c653c2ab7601852cad7c58ecb3053fb28e86adbddf81a7e61e4224a, size: 45982}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pdo.zip, sha256: 25c4daa440a5871b6c921940c12f3c848328cac61b155168ffe7e4d0ad3bccf7, size: 63963}
+    pdo_mysql:
+      summary: "MySQL and MariaDB driver for PDO"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pdo_mysql.zip, sha256: d59a5fac5b90576e92ad91e029ca7397787a2afbf5a39758132fae53a1bf9a47, size: 14372}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pdo_mysql.zip, sha256: 98ba3556ad9fa6ca34b5e85d31342e72186947ec116aaf1a755799cd54d6093a, size: 19366}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-pdo_mysql.zip, sha256: 2954596b1c773561eba07c280751132e0a1997a172c563d10a7c8ecc18b90338, size: 17812}
+      needs: [mysqlnd, pdo]
+    pdo_sqlite:
+      summary: "SQLite 3 driver for PDO"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pdo_sqlite.zip, sha256: 4e596a07c6896594501f8b2ce51c3ec20b1db4191cd2844458e47ddafd2c5c4b, size: 18253}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pdo_sqlite.zip, sha256: f0d33beefb00cf00842c24b0b95c3b9bff9e7341556e3054cba969ba378ebc5a, size: 28612}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-pdo_sqlite.zip, sha256: 7eaa0a15c7d5038c1863b83fd7992aba96a50993a555adbfd5898c4086784506, size: 20550}
+      needs: [lib-sqlite, pdo]
+    phar:
+      summary: "PHP archive (PHAR) package reader and builder"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-phar.zip, sha256: 810459ec0fce2655b439de50f5e6bc023591a5b063a70f36f8fe7d3f24515df6, size: 110208}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-phar.zip, sha256: 0ce0cea89e52b6b53e0ed27bda9898dc67eeb103da65e41dde532046a8a77658, size: 138924}
+    posix:
+      summary: "POSIX operating system functions (UID, GID, TTY, signals)"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-posix.zip, sha256: 4be202df175ae76a11bcd530fbce3583c0fffe2c5e9ccd258322d7e7f60104f0, size: 12588}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-posix.zip, sha256: 13f58f76c99102d327c307f70e1014a8d28702f3e62fd22cdb3b058705d5ae80, size: 16576}
+    session:
+      summary: "User session storage and cookie management"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-session.zip, sha256: a9834289f384ffd469335e526eca8278601a7869be1dc7f7a7205374c2ba4a99, size: 39001}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-session.zip, sha256: 2186c5cc0b2898479d9c1799a8dc2b5be27955a4d252fc6daa058cfa0b3dc242, size: 35859}
+    simplexml:
+      summary: "Simple object interface for parsing XML documents"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-simplexml.zip, sha256: bcffe40892227224985ce596e26bfaed0612347327bfd3c021539b4307c990fb, size: 21185}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-simplexml.zip, sha256: 49ccaa19cdfbef58ad6c946103e7b2035b36fab941c1c0ff0991542e7871d762, size: 19319}
+    soap:
+      summary: "SOAP web services client and server"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-soap.zip, sha256: 160941e2c42a7b22dc93897b874d6906c84b96da22efa894a4e1a365c7eae7b8, size: 133490}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-soap.zip, sha256: 53554b5c360fddae9206a0b161e61ce14456930086b5810f3d38f7bd5601f340, size: 248323}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-soap.zip, sha256: f83da3e18b74c9175e2d0c779e323720518b18dfd49b89afdf9ceb1e60d46707, size: 124886}
+      needs: [session]
+    sockets:
+      summary: "Low-level BSD network socket interface"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-sockets.zip, sha256: 51841b4d37606b72a7fd084bfb69460e6b34db69f97ec561273b08b646b73ea9, size: 40643}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-sockets.zip, sha256: ee7562a4537532ee8f73c30d070818923ad8a665e215b186b4ebe6d0da5828b5, size: 56875}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-sockets.zip, sha256: 3f61937dcf9d5c5a5b7a6bbafe3c8bdc60e0d63b1bc92df4b130f3edb2dc4ee8, size: 41472}
+    sodium:
+      summary: "Modern cryptography and password hashing via libsodium"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-sodium.zip, sha256: 7b778111a64e2f666a76b0d3a160b1f8079a9cadf5fba6a98d5d569706eff706, size: 248474}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-sodium.zip, sha256: da52848561d1e9dc58030eed077f23890f9ae6322d7f055b65c6ef20241d7aa8, size: 184997}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-sodium.zip, sha256: 92c87f4bfc38ec93b5d671025efceb6e0a8301d4fe9dbaf4f6e6b463051f0be6, size: 248427}
+    sqlite3:
+      summary: "Direct SQLite 3 database interface"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-sqlite3.zip, sha256: f2baf8922b3cb488978e26ec5ccf1086ceedd6d1ff9c099606aad4647e2c298b, size: 23886}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-sqlite3.zip, sha256: 481165933d62922e0525af544afd916ce99fee64348c00a3cf81ad9989410eab, size: 24187}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-sqlite3.zip, sha256: 762737d68563da6c83fcdc24050034cb52c844bc2569646b592262acd77ef679, size: 27335}
+      needs: [lib-sqlite]
+    sysvsem:
+      summary: "System V semaphore IPC primitives"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-sysvsem.zip, sha256: 937fa7e781612fcb15c6c35476805085aa452122ff8bca4ca582548d77882229, size: 4243}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-sysvsem.zip, sha256: c10c2bf9aff94703e1df2f35af8b0d08ca6f7f838b7cbca377e273bd319b38c6, size: 4615}
+    tokenizer:
+      summary: "PHP source code lexer and tokenizer"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-tokenizer.zip, sha256: de9c2337c572729c63ae2d8dc567a4d1a9bf7c1465db5e18bbbdd2ac1c816d6d, size: 10424}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-tokenizer.zip, sha256: 32457ae0817d46c076ab147d24bd5bf95f6e7afce25405cd69b20ec83c2a1ee3, size: 10171}
+    xml:
+      summary: "Event-based XML parser"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-xml.zip, sha256: 60660b5c703a7a55c0e3714a7fb98b241418238ef760b68e4352a83998039e19, size: 22788}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-xml.zip, sha256: 88dec3a852dc2a05f1c76f7d20d14308ea0e8e66a7765788c44baf5f86a2d1cb, size: 21440}
+    xmlreader:
+      summary: "Streaming pull-based XML reader"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-xmlreader.zip, sha256: 2e0c5f7a0ceae45b418fac3c5ac02df2ea7c04350b944555e4dadd0880980718, size: 14378}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-xmlreader.zip, sha256: b3c1687349d3e9b991eb8087ebec836a11661bfb69f22eb64c221ddf962bcfde, size: 13509}
+      needs: [dom]
+    xmlwriter:
+      summary: "Streaming XML document writer"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-xmlwriter.zip, sha256: 7b50f9a287a602bb3fb2dbabd321fbb4e34b1b69a2c4111ffd50bea2918da61d, size: 12612}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-xmlwriter.zip, sha256: 6ce16f2da35b08fbc2edf5a3441f6f18909952c170fda8d563f8f480863fd41d, size: 10633}
+    xsl:
+      summary: "XSLT stylesheet transformations for XML"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-xsl.zip, sha256: 5541988d814f7d3830356e9443ee4c055eb2e8669fc34aee91c3f7077b763b84, size: 138266}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-xsl.zip, sha256: 8b397f0c4e4813e3b9a0deabaea53489c40aae591a83723773feab77e15f9249, size: 123445}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-xsl.zip, sha256: af50c618684428f48b6d93ec9866957cdf7fc436470974a7fb9e7762b15d1d3e, size: 137816}
+      needs: [dom]
+    zip:
+      summary: "Create and extract ZIP archives"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-zip.zip, sha256: aeeb12f4721b0934c37d76698a1ac6bfc3633c943a6dd80ba16dcfd80c5052b2, size: 159040}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-zip.zip, sha256: 3b54e90778e6dcb4a46a1e865327f5a5d8262e750e0d760ebf027421123eece0, size: 151508}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-zip.zip, sha256: fccc8bd293a7971965052153b812276ef8da16d20e7b45309855e51c0fc74ae4, size: 373596}
+      needs: [lib-openssl]
+    zlib:
+      summary: "Gzip and deflate data compression"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-zlib.zip, sha256: 59a84dfc5505c01471e3d5958ea4ec7690d64c6e4d23903b1ee5234cec53e552, size: 68224}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-zlib.zip, sha256: 91b432b87a8203e7fe269ff7dcae2bcce4c3cf773e1c724c0a0724f2247feaa5, size: 53487}
+    mysqli:
+      summary: "MySQL and MariaDB improved client extension"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-mysqli.zip, sha256: bd7fad86833dc1cfe5cc2955df2c257661d6085b3a11958c89ae8adc0a09970c, size: 43235}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-mysqli.zip, sha256: d51fba2b75306758af477d62d8953837689e549726cf953ca291b6d9a7b7ef15, size: 36795}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-mysqli.zip, sha256: d6d2be18c407b088cfa4b52644364c762ca9c99b4810adc005248726b3be9722, size: 47433}
+      needs: [mysqlnd]
+    dev:
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-dev.zip, sha256: 7bd6d2efc7b4b08c754c9509d0893419c99169264461c3d551c56abfe301a0ff, size: 2261365}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-dev.zip, sha256: 452b098306f7fdc636efe1f6909eab6b60ea7e7dc1aae87403670b791ef26602, size: 2261412}
+    lib-pq:
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-lib-pq.zip, sha256: 1dd31bad71ac951a9788c80f092edec0a79e2d89bd490ff434fd61a2ccaaec52, size: 158219}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-lib-pq.zip, sha256: dc1d03139b195150e65d79a8a6beb48bc2ff97cd526ee50b10ceb6f82f7287fe, size: 141404}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-lib-pq.zip, sha256: 00dfeb457a000b525dd157f678ea38e0aeb413f808df7ace512839a4414a994b, size: 148215}
+      needs: [lib-openssl]
+    lib-odbc:
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-lib-odbc.zip, sha256: 779b44a150c4dfbeeba07662081ba47e869a9ea6e8d348f5159f533bcaad61ca, size: 920449}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-lib-odbc.zip, sha256: 553aeab672b5f9a387ee38329d5c925d3619ab69c60ecb84d10d291953cdbf6a, size: 893238}
+    com_dotnet:
+      summary: "Windows COM and .NET interop"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-com_dotnet.zip, sha256: 676a20fe738d976ba5b3b3a2d2601f20c5d6e68b0dc2fc5316081d763c5285b7, size: 44322}
+    dba:
+      summary: "Berkeley DB and DBM-style key-value database abstraction"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-dba.zip, sha256: a8d87a1a398f865ce5e86db404f6f4e1d5f86ea2c8a9868e43f225d8aa175f8a, size: 86325}
+    enchant:
+      summary: "Spell-checking library bindings"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-enchant.zip, sha256: 477935b5d46c38c6bf0321b3c566b656ca29f62bdb0fb17803b1dcbc1e6d11f1, size: 1325185}
+    ffi:
+      summary: "Foreign Function Interface for calling C libraries from PHP"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-ffi.zip, sha256: 89ede718c10af63d6c4c53e65a760387b7f92a31312c2d3f71a7c4b7221f1952, size: 92466}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-ffi.zip, sha256: 663842c82a7779cd15b5c8f7b21515d49d0a4f7da2b9fb24ea4b19aeadee854c, size: 90307}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-ffi.zip, sha256: 8c7474048be35aba2fbc6c71289dc2001d335663e5c2348b3dfff8a2534833bd, size: 78202}
+    ldap:
+      summary: "Lightweight Directory Access Protocol (LDAP) client"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-ldap.zip, sha256: c51198d457c2547bc9b20a085344ad9953c3c80d6eb75c30fb6aa0bd0cefc2ff, size: 240273}
+      needs: [lib-openssl]
+    odbc:
+      summary: "Open Database Connectivity (ODBC) client driver"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-odbc.zip, sha256: de1a009c78461ea3c30c0c8fc4373f0e0a20cc91efd17fd6c33b96d03129bde7, size: 28118}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-odbc.zip, sha256: 8600022abfa4776af2ccbbf14fdaf7be306739510a3bf42315b979c083f37544, size: 33129}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-odbc.zip, sha256: f56feac98ec91debe879b602a638df26264cf9a01f5f27fbc5bea17114ecebb3, size: 32356}
+      needs: [lib-odbc]
+    pdo_odbc:
+      summary: "ODBC database driver for PDO"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pdo_odbc.zip, sha256: 8046f4891deb6b32b8d434d3f76c7fffc60a0d5ba95f1f425250d743ab7c7e40, size: 13657}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pdo_odbc.zip, sha256: 516807c870a3ed46a4f7784fe06e7f351c563b86f3faef52485be8553da5e17f, size: 18279}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-pdo_odbc.zip, sha256: e296dcf36997d5f7686ced58fcee9f760c556a1e73796bc373c908a0a4c5d0ac, size: 17994}
+      needs: [lib-odbc, pdo]
+    pdo_pgsql:
+      summary: "PostgreSQL driver for PDO"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pdo_pgsql.zip, sha256: 228428e37595237fbaff00ab6ac09985f05e81e82dfa9f22c305e85931f6df49, size: 24032}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pdo_pgsql.zip, sha256: a95634861821bff6aa9c4097f1af7cdd6c8c9b8ef2329bfe815158c31b653d63, size: 31884}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-pdo_pgsql.zip, sha256: 314a2d46e94dd78640ba764fa8b867db5251442c1a2dd6686411ac097b205655, size: 26619}
+      needs: [lib-openssl, lib-pq, pdo]
+    pgsql:
+      summary: "Direct PostgreSQL database client"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-pgsql.zip, sha256: 99d5f6249cb9502d5cb6974f4dfc57f5188cf8fef136eb4c91d3b8fb5841cc6a, size: 60230}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-pgsql.zip, sha256: 2bf5af01516ae0654b58d55ea51fa84f1e4efbed1a0a011342d9f06acf1d9f8a, size: 104895}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-pgsql.zip, sha256: df0890eadfbb3cd29c16fefafc11a3c2b38283848df397273272bc72200b7f9f, size: 56102}
+      needs: [lib-openssl, lib-pq]
+    shmop:
+      summary: "Shared memory segment operations"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-shmop.zip, sha256: 6a4c1593a4999b92cfd630ef9b66b7faea9af0f81af7b27fbd27ca0782e4cbd3, size: 4855}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-shmop.zip, sha256: 11122e46aa04c74efadc6a1f85f2efcd471470bdf2405c3e90b05b2ac0feea2e, size: 4714}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-shmop.zip, sha256: d0dd60caa7fc3fbeb31422ee7ab1d4a3ceda1495319943d9c34133cbebab84e7, size: 8795}
+    snmp:
+      summary: "Simple Network Management Protocol (SNMP) client"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-snmp.zip, sha256: c59df06bf76d898d4c3830a778693bb8e660ed0b52280a14d40d6bec6540b730, size: 275647}
+      needs: [lib-openssl]
+    sysvshm:
+      summary: "System V shared memory IPC"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-sysvshm.zip, sha256: bb910c9b74d51bd572f3c127bbc52aea54bc04815ca205b1d3d7bba6f6d6df6c, size: 5638}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-sysvshm.zip, sha256: d740adf6def995c14076c0f3fd17a640dfa9739fb2ea94460baee40f5a40d63c, size: 6264}
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-sysvshm.zip, sha256: 7afb8d2247dff6ae4a47e33b7278441c90736f5d7032151c2f3c91061d4bb67e, size: 9492}
+    tidy:
+      summary: "HTML and XML parsing, cleaning, and repair via libtidy"
+      download:
+        windows-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-windows-x64-tidy.zip, sha256: 705835c7d12412c616937b68868a97740c1e687bc93d1ee42e5ab87181de5da8, size: 230511}
+    xdebug:
+      summary: "Step debugging, profiling, and code coverage for PHP (opt-in per site)"
+      download:
+        linux-x64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-linux-x64-xdebug.zip, sha256: 153b38528ecbaa09b3a72cf6cc16da970cb03c1d69f49a5c1d37b619a9f83b93, size: 208409}
+        macos-arm64: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/php-8.5.14-macos-arm64-xdebug.zip, sha256: c35fb94e65f174de7d733011570202141221ac4f2aa2331954a59c7ca6716bcb, size: 179478}
+
+# PHP's own settings, which everyhttp install writes in its entry at their template values.
+settings:
+  # Each site's PHP keeps a cache of its compiled code (OPcache), and PHP's interned strings take an eighth of it up to
+  # 4M (every MB eagerly zeroes 128 KB of shmem hash slots at PHP-FPM master start, while 4M fits both small apps and
+  # WordPress without overflow).  On Linux and macOS a cache costs only what its code fills; Windows sets each site's
+  # whole cache aside against what the machine may commit (its memory and page file), used or not, so about three times
+  # as many PHP sites run there at 32M as at 128M (280 against 91 on an 8 GB machine).  Left out, the server passes PHP
+  # nothing and php.ini decides (128M, with 4M of interned strings, as it comes).
+  codeCache:
+    kind: size
+    least: 8M
+    most: 4G
+    template: 128M
+    templateOn: {windows: 32M}
+    site: lower
+    means: "OPcache memory size per site (defaults to 32M on Windows due to eager commit)"
+    words: ["-dopcache.memory_consumption={value:M}", "-dopcache.interned_strings_buffer={value:M/8<=4}"]
+  # Each site's PHP also keeps its compiled code on disk (OPcache's file cache), in a folder of the site's own in its
+  # cache folder (cache/php) that only its programs may read and write, so a site whose PHP was stopped while nobody
+  # visited loads its compiled scripts again instead of compiling them.  The memory cache stays in front of it
+  # (file_cache_only=0): the file cache only fills it after a start.  PHP checks each file against its script's
+  # modification time, as it does the memory cache's (php.ini's validate_timestamps), and against a checksum of its own
+  # bytes (consistency_checks), so a file cut short by a crash is compiled again, never run.  The server keeps the
+  # folder within the site's own limits.programs.maxCacheSize, or wipes it whole (its disk quota is the bound, bytes and
+  # files); off, PHP gets no folder and the next cleanup empties it.  The price, the owner's to know (docs/settings.md): a site's own
+  # code can rewrite those files and so make its PHP run machine code inside its sandbox, which gets round PHP's own
+  # limits (disable_functions, open_basedir, settings an operator locks), never the sandbox's.
+  codeOnDisk:
+    kind: onOff
+    template: on
+    site: safer
+    gives: cacheFolder
+    means: "Cache compiled PHP bytecode on disk so sleeping sites wake up faster.  Security tradeoff: on multi-tenant servers, a site's own scripts can overwrite files in its cache folder to execute arbitrary bytecode inside PHP and bypass PHP-level restrictions (disable_functions, open_basedir), though never the OS sandbox."
+    words: {on: ["-dopcache.file_cache={folder:cache}", "-dopcache.file_cache_only=0",
+      "-dopcache.file_cache_consistency_checks=1"]}
+    # A cron line's run of PHP's command line gets a folder of its own, `<key>.cli` (the server names it by the kind of
+    # program it starts: the command line crashes reading a cache PHP-FPM wrote), with no shared memory to set up for
+    # one run.
+    jobWords: {on: ["-dopcache.enable_cli=1", "-dopcache.file_cache={folder:cache}", "-dopcache.file_cache_only=1",
+      "-dopcache.file_cache_consistency_checks=1"]}
+  # Xdebug's operating mode (PHP_INI_SYSTEM: xdebug.mode) when the optional xdebug Zend extension is loaded for a site.
+  # Fresh installs write `{default: off, upTo: develop-debug}` so sites may opt in while plain `off` still locks it off.
+  xdebugMode:
+    kind: choice
+    values: [off, develop, coverage, gcstats, profile, trace, debug, develop-debug]
+    template: off
+    templateUpTo: develop-debug
+    site: safer
+    means: "Xdebug mode when the optional xdebug extension is loaded (xdebug.mode).  To debug a site step by step, leave this as it is and use `everyhttp site debug SITE php on`: under `debug` and `develop-debug`, any visitor who sends `XDEBUG_TRIGGER` or an `XDEBUG_SESSION` cookie with 1, PHPSTORM or VSCODE makes Xdebug call port 9003 of this computer, and Xdebug slows every request.  Under `trace` and `gcstats`, any visitor who sends `XDEBUG_TRIGGER` has a file written, which counts in the site's disk quota."
+    words:
+      off: ["-dxdebug.mode=off"]
+      develop: ["-dxdebug.mode=develop"]
+      coverage: ["-dxdebug.mode=coverage"]
+      gcstats: ["-dxdebug.mode=gcstats"]
+      profile: ["-dxdebug.mode=profile"]
+      trace: ["-dxdebug.mode=trace"]
+      # Xdebug starts for a request that carries its trigger, and takes a value shaped like an Xdebug Cloud ID as an order
+      # to connect to the visitor's own account there, whatever client_host says.  So only these values start it: a
+      # number and the names the browser extensions send.  Debugging with `everyhttp site debug` needs none of this.
+      debug: ["-dxdebug.mode=debug", "-dxdebug.trigger_value=1,PHPSTORM,VSCODE"]
+      develop-debug: ["-dxdebug.mode=develop,debug", "-dxdebug.trigger_value=1,PHPSTORM,VSCODE"]
+    jobWords:
+      off: ["-dxdebug.mode=off"]
+      develop: ["-dxdebug.mode=develop"]
+      coverage: ["-dxdebug.mode=coverage"]
+      gcstats: ["-dxdebug.mode=gcstats"]
+      profile: ["-dxdebug.mode=profile"]
+      trace: ["-dxdebug.mode=trace"]
+      # The same words for a cron job and the shell, which take the trigger from their environment.
+      debug: ["-dxdebug.mode=debug", "-dxdebug.trigger_value=1,PHPSTORM,VSCODE"]
+      develop-debug: ["-dxdebug.mode=develop,debug", "-dxdebug.trigger_value=1,PHPSTORM,VSCODE"]
+
+# What everyhttp install writes in PHP's entry for the core's own keys: its workers per site (0 is one per core, from 4
+# to 32), how long an idle worker stays, and the longest a request takes.  How long a site's PHP stays without requests
+# is the site's sleepAfter, the server's and its rule's, not the module's.
+entry:
+  workers: 0
+  workerIdle: 60s
+  requestTimeout: 1h
+
+files:
+  # Which part defines each function and class (`parts.missing.symbolsFile`), PART: NAME NAME... a line: a file of its
+  # own beside this one, made with parts.py, as it is larger than the rest of this file.
+  missing-symbols.txt: {url: https://github.com/eric-frost/everyhttp-modules/releases/download/php-8.5.14/missing-symbols.txt, sha256: 35584d5036bc5a0a3479d2d37e794bb73f0963da97d1a6356c0ccc38dd4f2001, size: 30423}
+
+  # The pool's settings, one file per site, filled in when the site's PHP starts (`runtime.config`).  The socket is
+  # never bound by FPM: it takes the server's from FPM_SOCKETS, matched by the listen path.  RES_OPTIONS: clear_env
+  # drops the sandbox's, and sites look names up over TCP (UDP is off unless listed).  EVERYHTTP_PROGRAMS: from
+  # the master's environment (`$NAME`), where the sandbox puts it: where the site's approved programs are found (on
+  # macOS its start's checked copies, elsewhere its folder).
+  php-fpm.conf: |
+    [global]
+    error_log = /dev/null
+    log_level = notice
+    ; A script's messages whole, stack traces included (FPM cuts each at 1,024 bytes by default).
+    log_limit = 65536
+    daemonize = no
+    ; A worker asked to stop finishes its request within the server's own wait (limits.programs.stopTimeout).
+    process_control_timeout = {stopTimeout}s
+
+    [site]
+    listen = {socket}
+    listen.backlog = {backlog}
+    pm = ondemand
+    pm.max_children = {workers}
+    pm.process_idle_timeout = {workerIdle}s
+    pm.max_requests = {maxRequests}
+    ping.path = /.everyhttp-ping
+    ping.response = pong
+    request_terminate_timeout = {timeout}s
+    request_terminate_timeout_track_finished = yes
+    catch_workers_output = yes
+    decorate_workers_output = no
+    clear_env = yes
+    env[PATH] = {path}
+    env[TMPDIR] = {folder:temp}
+    env[TEMP] = {folder:temp}
+    env[TMP] = {folder:temp}
+    env[SQLITE_TMPDIR] = {folder:temp}
+    env[RES_OPTIONS] = use-vc
+    env[EVERYHTTP_DATA_DIR] = {data}
+    env[EVERYHTTP_LOGS] = {logs}
+    env[EVERYHTTP_PROGRAMS] = $EVERYHTTP_PROGRAMS
+    env[PHP_INI_SCAN_DIR] = {parts:conf.d}:{parts:conf.d-cli}:{cliConfig}
+    php_admin_value[curl.cainfo] = {runtime}/cacert.pem
+    php_admin_value[openssl.cafile] = {runtime}/cacert.pem
+    {extraEnv}{proxyEnv}{trust}
+    php_admin_value[session.save_path] = {folder:sessions}
+    php_admin_value[sys_temp_dir] = {folder:temp}
+    php_admin_value[upload_tmp_dir] = {folder:temp}
+    php_admin_value[opcache.lockfile_path] = {folder:temp}
+    php_admin_value[sendmail_path] = "{sendmail}"
+    ; Each message once in the site's log: FPM writes it to its own log, and would send it over FastCGI too.
+    php_admin_value[fastcgi.logging] = 0
+    security.limit_extensions = .php .phtml .phar
+  # `php` on the command line (run by a script, a cron job or a shell) reads the .ini files in PHP_INI_SCAN_DIR after
+  # its own php-cli.ini, so it mails through the stand-in too (`runtime.cliConfig`).  The runtime's bundled CA file is
+  # the fallback (used on macOS, Windows, and Linux hosts without a system CA bundle; php.ini names where it was
+  # installed, which may be through a link the sandbox doesn't follow); `{trust}` overrides it with the host OS CA
+  # bundle on Linux, or with the site's combined bundle when secrets are configured (the last line wins).
+  everyhttp.ini: |-
+    extension_dir = "{runtime}/ext"
+    sqlite3.extension_dir = "{runtime}/sqlite"
+    curl.cainfo = "{runtime}/cacert.pem"
+    openssl.cafile = "{runtime}/cacert.pem"
+    sendmail_path = "{sendmail}"
+    {trust}
+  # Windows' php-cgi has no pool file, so everything is here: `extension_dir` and the CA bundle from the runtime's
+  # folder, wherever it was put (php.ini names the installer's), and `cgi.force_redirect`, which only a file can set.
+  # Windows shares OPcache by user and cache ID.  The settings folder belongs to one site's pool of one runtime.
+  # Its workers can share compiled code without attaching to another runtime's cache under the same account.
+  everyhttp-windows.ini: |-
+    extension_dir = "{runtime}/ext"
+    opcache.cache_id = "{cliConfig}"
+    curl.cainfo = "{runtime}/cacert.pem"
+    openssl.cafile = "{runtime}/cacert.pem"
+    session.save_path = "{folder:sessions}"
+    sys_temp_dir = "{folder:temp}"
+    upload_tmp_dir = "{folder:temp}"
+    sendmail_path = "{sendmail}"
+    cgi.force_redirect = 0
+    cgi.fix_pathinfo = 1
+    {trust}
+  # What a developer sets in an editor to debug a site (`runtime.debugger.editors`): {site} is the site's name, {folder}
+  # its app folder on the server and {port} the port the editor listens on.
+  debug-vscode.txt: |-
+    1. Install the extension "PHP Debug" (xdebug.php-debug).
+    2. Open your copy of the site's app folder, and save this as .vscode/launch.json:
+
+    {
+      "version": "0.2.0",
+      "configurations": [{
+        "name": "{site}",
+        "type": "php",
+        "request": "launch",
+        "hostname": "127.0.0.1",
+        "port": {port},
+        "pathMappings": {"{folder}": "${workspaceFolder}"}
+      }]
+    }
+
+    3. Press F5 to start listening, and click beside a line number to set a breakpoint.
+  debug-phpstorm.txt: |-
+    1. In Settings > PHP > Debug, set Xdebug's debug port to {port}.
+    2. In Settings > PHP > Servers, add a server.  Name and Host: {site}.  Port: the one in the site's address (443 for
+       https).  Debugger: Xdebug.  Turn on "Use path mappings", and beside your project's app folder enter:
+       {folder}
+    3. Choose Run > Start Listening for PHP Debug Connections, and click beside a line number to set a breakpoint.
+  # Prints every setting's default as PHP-FPM's workers have it (`runtime.requestSettings.defaults`).  The command line
+  # has its own values for five settings, which stand over any file, so those come from php.ini, or else are PHP's
+  # own for FastCGI.
+  everyhttp-defaults.php: |-
+    <?php
+    $v = ini_get_all(null, false);
+    $ini = parse_ini_file(php_ini_loaded_file()) ?: [];
+    foreach (["html_errors" => "1", "implicit_flush" => "0", "output_buffering" => "0", "max_execution_time" => "30",
+            "max_input_time" => "-1"] as $k => $d)
+        $v[$k] = $ini[$k] ?? $d;
+    foreach ($v as $k => $x) echo $k, "=", $x, "\n";
+    // Then where PHP lets each be changed (its PHP_INI_* bits), its extensions' too: what a site's .htaccess may set.
+    echo "[access]\n";
+    foreach (ini_get_all(null, true) as $k => $x) echo $k, "=", $x["access"], "\n";
+
+runtime:
+  # What one awake site holds, which the server reserves for a start until the site has a history of its own: a
+  # WordPress site measured 45.7 MB awake, SiteCrafter 19.0 MB.
+  awakeMemory: 48M
+  # PHP-FPM manages its own workers, on the socket the server hands it as descriptor 3.
+  model: managedPool
+  protocol: fastCgi
+  program: php-fpm
+  # -F: stay in the foreground; -O: log to stderr (the sandbox can't open /dev/stderr, which is /proc/self/fd/2).
+  # OPcache's lock file in the site's temp folder for the master too, which starts before the pool's settings apply:
+  # it tries a memory file first, which sites with approved programs can't make, then /tmp.  Last, OPcache's sizes, the
+  # site's codeCache (none when it's left out, so php.ini decides), which the master sets aside as it starts, and
+  # its code on disk (codeOnDisk), which every worker reads as it compiles.
+  args: ["-F", "-O", "-d", "opcache.lockfile_path={folder:temp}", "-y", "{config}", "{setting:codeCache}",
+    "{setting:codeOnDisk}", "{setting:xdebugMode}"]
+  # With requestMemory set (the site's, else modules.php.requestMemory), PHP 8.5's own cap: memory_limit starts at it,
+  # and max_memory_limit keeps a script's ini_set and a folder's php_value from raising it (they may lower it).  On
+  # PHP-FPM's master, whose pools take them; on each php-cgi worker on Windows.  Left out, php.ini decides (128M).
+  requestMemoryArgs: ["-d", "max_memory_limit={requestMemory}", "-d", "memory_limit={requestMemory}"]
+  config: {name: php-fpm.conf, template: php-fpm.conf}
+  cliConfig: {name: everyhttp.ini, template: everyhttp.ini}
+  # PHP reads php.ini beside its program, then each .ini in these folders, by name: the extensions the site has on
+  # (`{parts:conf.d}`, a file the server writes at each start from the load files in conf.d of the parts the site's
+  # modules.php.extensions names, or of every one installed), then the site's own (everyhttp.ini, which names this
+  # folder's ext/).  The pool's workers, a cron job and a `php` a request runs also read the command line's own
+  # (`{parts:conf.d-cli}`: pcntl).  TZ=UTC: FPM's own lines in the site's php.log are in UTC, as the server's lines
+  # there and PHP's messages are; clear_env keeps it from the workers, whose scripts keep the machine's local time.
+  env: ["FPM_SOCKETS={socket}=3", "PHP_INI_SCAN_DIR={parts:conf.d}:{cliConfig}", "TZ=UTC"]
+  # A site's secrets reach PHP-FPM's workers as variables of their pool (clear_env drops the sandbox's), quoted for
+  # PHP's settings reader.  PHP's own TLS (streams, curl) is pointed at the host OS CA bundle on Linux (or the combined
+  # bundle holding the site's own authority when the site has secrets).
+  lines:
+    env: 'env[{name}] = "{value}"'
+    trust: ["php_admin_value[openssl.cafile] = {caBundle}", "php_admin_value[curl.cainfo] = {caBundle}"]
+    cliTrust: ['openssl.cafile = "{caBundle}"', 'curl.cainfo = "{caBundle}"']
+  # A cron job's `php` gets what PHP-FPM's pool gives its workers beyond the sandbox's own variables.
+  jobProgram: php
+  jobEnv: ["PHP_INI_SCAN_DIR={parts:conf.d}:{parts:conf.d-cli}:{cliConfig}", "RES_OPTIONS=use-vc"]
+  # As Apache's mod_proxy_fcgi sends it: PHP-FPM strips this and then trusts SCRIPT_FILENAME and PATH_INFO.
+  scriptFilenamePrefix: "proxy:fcgi://localhost"
+  healthPath: /.everyhttp-ping
+  healthAnswer: pong
+  stopSignal: 3                   # SIGQUIT: PHP-FPM's graceful stop, which lets workers finish their request
+  trimSignal: 28                  # SIGWINCH: retires idle workers gracefully without stopping the master or OPcache
+  # Settings sent with each request, as `name=value` lines in PHP_VALUE; a site's .htaccess may never set the two
+  # parameters PHP-FPM takes settings from.  They stay in a worker, so each request sends every setting its site's
+  # .htaccess files set anywhere, the folder's value or the default this prints at the server's start.
+  requestSettings:
+    param: PHP_VALUE
+    reserved: [PHP_VALUE, PHP_ADMIN_VALUE]
+    # What the server gives PHP itself for every site (the pool's php_admin_value lines above), which no folder's
+    # .htaccess changes, as php_admin_value locks a setting against .htaccess under Apache.
+    fixed: [sendmail_path, sys_temp_dir, upload_tmp_dir, session.save_path, openssl.cafile, curl.cainfo,
+      opcache.lockfile_path, fastcgi.logging]
+    defaults: {command: [php, "-c", "{runtime}/php.ini", "-d", "extension_dir={runtime}/ext"], input: everyhttp-defaults.php,
+      env: ["PHP_INI_SCAN_DIR={runtime}/conf.d"]}
+    # What requestMemory sets: a folder's memory_limit line goes back, for the site's other requests, to the bytes
+    # its PHP was started with, not to php.ini's 128M above them.
+    memory: memory_limit
+    # A folder's line may set a setting whose access bits (the defaults command's [access] list) include these:
+    # PHP_INI_PERDIR, as mod_php allows.  The settings travel as ini lines (`name=value`), a folder never loads a
+    # library (extension, zend_extension), and the files PHP includes before and after each script (and the path it
+    # looks for them in) are judged as the site's own files before they're sent, a php://filter/.../resource=FILE
+    # wrapper read for the file inside it.
+    access: {folderMask: 2}
+    encoding: ini
+    libraryKeys: [extension, zend_extension]
+    includeFiles:
+      keys: [auto_prepend_file, auto_append_file]
+      searchKey: include_path
+      emptyValues: [none]
+      wrappedPath: {prefix: "php://filter/", separator: "/resource="}
+  extensions: [php, phtml, phar]
+  indexNames: [index.php]
+  # A WebSocket a site's `websockets: php` (this module's name) allows reaches PHP as one request per event (open,
+  # message, close); a script of another module can't take it.
+  websockets: requestEvents
+  # What everyhttp check compares with a site's workers: the memory one request may use, from memory_limit in the
+  # site's .user.ini files, else this default.
+  checks:
+    requestMemory: {default: 128M, userFiles: [.user.ini]}
+  entryRuns: [handler]            # a site's entry names a script, which runs by its URL (the endings are extensions')
+  # The .htaccess lines PHP takes, which the htaccess setting's php group allows, as mod_php's: a value and a flag per
+  # request, the admin forms only the operator's files fix, `engine` turning PHP off for a folder; the modules
+  # <IfModule> finds present; and a handler or type naming PHP (`application/x-httpd-ea-php83`, `proxy:...php8.3-fpm...`),
+  # whose digits after `php` give a version.
+  htaccess:
+    group: php
+    directives: {php_value: value, php_flag: flag, php_admin_value: adminValue, php_admin_flag: adminFlag}
+    engineFlag: engine
+    apacheModules: [mod_php, mod_php5, mod_php7, mod_php8]
+    handlerWord: php
+  # How a site's PHP is debugged step by step (`everyhttp site debug SITE php on`): a request that carries one of these
+  # triggers, as a cookie or in its query, runs in a second PHP-FPM of the site's that loads Xdebug, and every other
+  # request in the ordinary one, which has no Xdebug in it.  The server decides which requests ask, so Xdebug starts
+  # with every request it's given and connects to the editor's port on this computer: no visitor and no setting in
+  # serve.yaml chooses another place (no cloud ID, no address of the visitor's).  The site's own code can, with ini_set
+  # or XDEBUG_CONFIG in its environment, and reaches no further that way than its outgoing filter lets it anyway.
+  debugger:
+    name: Xdebug
+    part: xdebug
+    port: 9003
+    set: {xdebugMode: debug}
+    args: ["-dxdebug.start_with_request=yes", "-dxdebug.client_host=127.0.0.1", "-dxdebug.client_port={debugPort}",
+      "-dxdebug.discover_client_host=0", "-dxdebug.idekey=everyhttp", "-dxdebug.trigger_value="]
+    triggers: [XDEBUG_TRIGGER, XDEBUG_SESSION, XDEBUG_SESSION_START]
+    cookie: XDEBUG_SESSION
+    start: XDEBUG_SESSION_START   # in an address: the browser gets the cookie, so its next pages are debugged too
+    stop: XDEBUG_SESSION_STOP     # and Xdebug takes it back
+    editors: {VS Code: debug-vscode.txt, PhpStorm: debug-phpstorm.txt}
+  dataFolders: [temp, sessions]
+  # A distribution's PHP pointed at with --runtime reads its settings and extensions there, read-only in the sandbox.
+  systemFolders: [/etc/php, /usr/lib/php]
+  # App Catalog setup step launcher configuration (app-catalog.md 5.5): read generically from RuntimeSpec.
+  setup:
+    launcher: [php, "-n", "-d", "extension_dir={runtime}/ext", "-d", "display_errors=stderr", "-d", "html_errors=0", "-d", "phar.readonly=1"]
+    # `-n` ignores the runtime's scan directory.  A hook that talks to a database loads these
+    # when the files are in the runtime folder.  mysqlnd is loaded before mysqli, which needs it.
+    needsDb:
+      - {file: ext/mysqlnd.so, args: ["-d", "extension=mysqlnd.so"]}
+      - {file: ext/mysqli.so, args: ["-d", "extension=mysqli.so"]}
+    allowIni: [memory_limit, max_execution_time, date.timezone, default_charset, error_reporting]
+    stripEnv: [PHPRC, PHP_INI_SCAN_DIR, LD_PRELOAD, LD_LIBRARY_PATH]
+    forbidEndings: [.phar]
+    scriptOpenTag: "<?php"
+    escapeModes:
+      phpSingle: scriptSingle
+    dotenvDialects: [phpdotenv-5]
+  # Linux: preloaded, it makes PHP's OpenSSL trust a site's own authority (modules/php/README.md).
+  trustHook: lib/libeveryhttp-extra-ca.so
+  # How the server knows that PHP's OpenSSL trusts a site's own authority: on Linux the trust hook above, linked into
+  # this build or preloaded; on macOS this build's libcrypto holding the marker the patch adds; on Windows the route
+  # library's own crypto in use.
+  trustEvidence: {kind: linkedOrPreloadedHook}
+  # The host files a site's PHP may read when it loads one of these parts: ODBC's driver list, /etc/odbcinst.ini,
+  # which the server alone names and checks (Linux and macOS).  A PHP unpacked without our packages' part records
+  # shows that it has the part by one of these files, under its own folder.
+  hostFileCapabilities:
+    odbc-driver-registry:
+      anyParts: [odbc, pdo_odbc]
+      externalPartEvidence:
+        odbc: [ext/odbc.so, conf.d/odbc.ini, etc/conf.d/odbc.ini]
+        pdo_odbc: [ext/pdo_odbc.so, conf.d/pdo_odbc.ini, etc/conf.d/pdo_odbc.ini]
+  macos:
+    trustEvidence: {kind: binaryMarker, file: lib/libeveryhttp-crypto.dylib, marker: EVERYHTTP_EXTRA_CA}
+  # Windows: php-cgi workers on pipes of their own, which the server keeps and restarts.  windows.php.net's stock build
+  # reads no per-request settings (PHP_VALUE is PHP-FPM's alone), so a folder's php_value and php_flag lines go to
+  # workers started with them (-d), and a request to one of those; .user.ini files work as PHP reads them.  PHP says
+  # its settings' levels as on the other systems (the defaults command), which decides what a folder may set.
+  windows:
+    model: workerPool
+    program: php-cgi
+    args: ["{setting:codeCache}", "{setting:codeOnDisk}", "{setting:xdebugMode}"]
+    config: null
+    cliConfig: {name: everyhttp.ini, template: everyhttp-windows.ini}
+    # A script's messages come back over FastCGI (php-cgi has nowhere else to write), and the server writes them to
+    # the site's log.
+    env: ["PHP_INI_SCAN_DIR={parts:conf.d};{cliConfig}", "PHP_FCGI_MAX_REQUESTS={maxRequests}", "TMP={folder:temp}",
+      "TEMP={folder:temp}"]
+    shutdownEvent: _FCGI_SHUTDOWN_EVENT_
+    lines: {cliTrust: ['openssl.cafile = "{caBundle}"', 'curl.cainfo = "{caBundle}"']}
+    jobEnv: ["PHP_INI_SCAN_DIR={parts:conf.d};{parts:conf.d-cli};{cliConfig}"]
+    scriptFilenamePrefix: null
+    healthPath: null
+    healthAnswer: null
+    stopSignal: 0
+    trimSignal: 0
+    debugger: null                # there is no Xdebug package for Windows
+    requestSettings:
+      reserved: [PHP_VALUE, PHP_ADMIN_VALUE]
+      # Keep the settings from everyhttp-windows.ini when a folder supplies its own -d arguments.
+      fixed: [extension_dir, opcache.cache_id, curl.cainfo, openssl.cafile, session.save_path, sys_temp_dir, upload_tmp_dir,
+        sendmail_path, cgi.force_redirect, cgi.fix_pathinfo]
+      defaults: {command: [php, "-d", "extension_dir={runtime}/ext"], input: everyhttp-defaults.php,
+        env: ["PHP_INI_SCAN_DIR={runtime}/conf.d"]}
+      # As on the other systems (this map replaces theirs whole).  `memory` names what requestMemoryArgs set on each
+      # worker, which `everyhttp check` compares with a site's .user.ini and php_value lines.
+      memory: memory_limit
+      access: {folderMask: 2}
+      encoding: ini
+      libraryKeys: [extension, zend_extension]
+      includeFiles:
+        keys: [auto_prepend_file, auto_append_file]
+        searchKey: include_path
+        emptyValues: [none]
+        wrappedPath: {prefix: "php://filter/", separator: "/resource="}
+    # A folder's settings reach php-cgi as its start's arguments, each `-d NAME=VALUE`: workers with the same settings
+    # are one group.  Its standard input is its listener, and its output goes nowhere (its messages come back over
+    # FastCGI).
+    workerSettings:
+      args: ["-d", "{name}={value}"]
+      stdio: listenerWithClosedOutput
+    systemFolders: []
+    trustHook: null
+    trustEvidence: {kind: windowsRouteCrypto}
+    hostFileCapabilities: null
